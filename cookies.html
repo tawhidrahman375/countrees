@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cookie policy | Countrees</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700&family=Figtree:wght@400;600;700&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="site.css">
+</head>
+<body class="legal">
+<!-- Written from what the code does today. Every highlighted [TODO: ...] is a fact the site owner must confirm. Values in site-config.js fill the data-site spans. -->
+<main class="lp">
+  <div class="lp-top"><a class="wordmark" href="index.html">Countrees</a><a class="slink" href="index.html">Back to the game</a></div>
+
+  <h1>Cookie policy</h1>
+  <p class="meta">Effective <span data-site="effectiveDate">[TODO: effective date]</span></p>
+
+  <h2>The short version</h2>
+  <p>Countrees does not set cookies. It saves things in your browser's local storage instead, which stays on your device. Everything it stores is needed for the game or for staying signed in. Nothing it stores is for advertising or analytics.</p>
+
+  <h2>What is stored</h2>
+  <table>
+    <thead><tr><th>Key</th><th>What it holds</th><th>Purpose</th></tr></thead>
+    <tbody>
+      <tr><td><code>countrees-player-v1</code></td><td>A guest's game progress: coins, XP, level, trophies, personal bests, daily results and streak, skins owned and worn, transaction log, run receipts, a saved All Countries run.</td><td>Essential. Used while you are a guest.</td></tr>
+      <tr><td><code>countrees-lb-v1</code></td><td>A guest's random player ID, name and best runs with the skin worn.</td><td>Essential. A guest's Your best runs.</td></tr>
+      <tr><td><code>countrees-plays-v1</code></td><td>The UTC day and how many free plays a guest has started that day.</td><td>Essential. Applies the free play limit to guests.</td></tr>
+      <tr><td><code>sb-...-auth-token</code></td><td>Your sign-in session from Supabase: an access token and a refresh token. It is created only when you sign in, and removed when you sign out.</td><td>Essential. Keeps you signed in. Never created for a guest.</td></tr>
+      <tr><td><code>countrees-cache-v1</code></td><td>The last copy of your account's game progress, to show while you are offline. It is display only. It never unlocks anything.</td><td>Essential. Only after you sign in.</td></tr>
+      <tr><td><code>countrees-merge-v1</code></td><td>Which accounts you chose not to add your guest progress to.</td><td>Essential. Only after you sign in.</td></tr>
+      <tr><td><code>countrees-consent-v1</code></td><td>Your Accept or Reject choice and when you made it.</td><td>Essential. Remembers your choice so we do not ask again.</td></tr>
+      <tr><td><code>flyto-best*</code>, <code>flyto-daily-v1</code>, <code>flyto-run-v1</code>, <code>flyto-lb-v1</code></td><td>Saved by an older version of the game, under its old name. Read once to move your old progress across, then left in place. Delete my data removes them.</td><td>Essential. Only present if you played the older version.</td></tr>
+    </tbody>
+  </table>
+  <p>Countrees does not use session storage or IndexedDB.</p>
+
+  <h2>Other companies</h2>
+  <p>Loading the game fetches fonts from Google Fonts, code and map data from jsDelivr, and flag images from flagcdn.com. These are ordinary requests that reveal your IP address to those hosts. We set no cookies for them and know of none they set for these files. [TODO: confirm by checking the browser storage panel on the live site before launch]</p>
+  <ul>
+    <li><b>Supabase</b>: the sign-in library is loaded only when you sign in or already have a session. Before that, Supabase is not contacted and nothing is stored for it. We checked that creating the library's client sets no cookie, writes no storage key and makes no request until there is a session. [TODO: confirm again on the live site]</li>
+    <li><b>Vercel</b> hosts the site. [TODO: confirm on the live site that Vercel sets no cookie on production pages]</li>
+    <li><b>Stripe</b>: Countrees loads no Stripe code. If you subscribe or open billing, you are sent to Stripe's own pages, and Stripe may set its own cookies there. See <a href="https://stripe.com/cookies-policy/legal">Stripe's cookie policy</a>.</li>
+    <li><b>Google</b>: if you choose Continue with Google, you are sent to Google's sign-in page, and Google may set its own cookies there.</li>
+  </ul>
+
+  <h2>Your choice</h2>
+  <p>The first time you visit, a banner offers Accept and Reject non-essential. Essential storage works whichever you pick, because the game and signing in cannot work without it.</p>
+  <p>Today there is nothing optional to switch on, so both buttons leave the game the same. If we ever add analytics or anything else optional, it will only run after you press Accept, and it will stop if you change your mind.</p>
+  <p>You can change your choice at any time with Cookie settings in the footer.</p>
+
+  <h2>Clearing what is stored</h2>
+  <p>Use Delete my data on the Profile page in the game. Signed in, that also deletes your account (or schedules its deletion for the end of your paid period, if you have a subscription). Or clear this site's data in your browser settings.</p>
+
+  <h2>Contact</h2>
+  <p><span data-site="legalName">[TODO: legal business name]</span>, <span data-site="email">[TODO: contact email]</span>.</p>
+</main>
+<footer id="siteFooter"></footer>
+<script src="site-config.js"></script>
+<script src="site.js"></script>
+</body>
+</html>

@@ -1,0 +1,17 @@
+{
+  "name": "countrees",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Countrees: a geography game. Static site plus Vercel serverless functions in /api, Supabase for accounts and data, Stripe for billing.",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "start": "npx --yes serve -l 3000 .",
+    "dev": "vercel dev",
+    "test": "node --test \"test/*.test.js\"",
+    "stripe:prices": "node scripts/create-stripe-prices.js"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.45.0",
+    "stripe": "^17.0.0"
+  }
+}

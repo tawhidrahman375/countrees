@@ -1,0 +1,340 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://cdn.tailwindcss.com https://code.jquery.com https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2/dist/umd/supabase.js; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' https://flagcdn.com data:; connect-src 'self' https://api.stripe.com https://jqlotapclvxyupmivjmz.supabase.co https://cdn.jsdelivr.net">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Countrees: Geography Games</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700&family=Figtree:wght@400;600;700&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="site.css">
+<link rel="stylesheet" href="game.css">
+</head>
+<body>
+<svg class="sprite" aria-hidden="true" focusable="false">
+  <symbol id="i-flame" viewBox="0 0 24 24"><path d="M12 3c1 4 5 6 5 11a5 5 0 0 1-10 0c0-2 1-3 2-4 0 2 1 3 2 3 0-4-1-6 1-10z"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M4 12.5l5 5L20 6.5"/></symbol>
+  <symbol id="i-cross" viewBox="0 0 24 24"><path d="M5 5l14 14M19 5L5 19"/></symbol>
+  <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 5v14M6 13l6 6 6-6"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M19 12H5M11 6l-6 6 6 6"/></symbol>
+  <symbol id="i-go" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+  <symbol id="i-plane" viewBox="0 0 24 24"><path d="M12 2l2 7 8 5v2l-8-2-1 5 3 2v1l-4-1-4 1v-1l3-2-1-5-8 2v-2l8-5z"/></symbol>
+  <symbol id="i-share" viewBox="0 0 24 24"><path d="M12 15V3M7 8l5-5 5 5M5 14v6h14v-6"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4l13 8-13 8z"/></symbol>
+  <symbol id="i-record" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3" class="fill"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></symbol>
+  <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 16l5-5 4 4 3-3 6 6"/></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+  <symbol id="i-grip" viewBox="0 0 24 24"><path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01" stroke-width="3"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18h.01"/></symbol>
+  <symbol id="i-pencil" viewBox="0 0 24 24"><path d="M4 20l1-5L16 4l4 4L9 19z"/></symbol>
+  <symbol id="i-star" viewBox="0 0 24 24"><path d="M12 3l2.8 5.7 6.2.9-4.5 4.4 1 6.2L12 17.2 6.5 20.2l1-6.2L3 9.6l6.2-.9z"/></symbol>
+  <symbol id="i-coin" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4.5"/></symbol>
+  <symbol id="i-trophy" viewBox="0 0 24 24"><path d="M7 4h10v5a5 5 0 0 1-10 0zM7 6H4v2a3 3 0 0 0 3 3M17 6h3v2a3 3 0 0 1-3 3M12 14v4M8 20h8"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></symbol>
+  <symbol id="i-bag" viewBox="0 0 24 24"><path d="M5 8h14l-1 12H6zM9 8V6a3 3 0 0 1 6 0v2"/></symbol>
+  <symbol id="i-key" viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10h.01M11 10h.01M15 10h.01M7 14h10"/></symbol>
+</svg>
+<canvas id="c"></canvas>
+
+<div id="hud" hidden>
+  <div class="hudleft"><div class="panel" id="left"></div><button id="leaveBtn" class="sm" aria-label="Leave this game">Menu</button></div>
+  <div class="panel" id="target"><small id="tlabel">Target</small><img id="tflag" alt="" hidden><div id="tname">...</div>
+    <div id="clues" hidden>
+      <div class="clue" id="cl-flag"><span>?</span><img class="cc" id="clFlag" alt=""></div>
+      <div class="clue" id="cl-shape"><span>?</span><canvas class="cc" id="clShape" width="160" height="160"></canvas></div>
+      <div class="clue" id="cl-letter"><span>?</span><b class="cc" id="clLetter"></b></div>
+    </div>
+    <div id="clueNote"></div>
+    <div id="tbarwrap"><div id="tbar"></div></div></div>
+  <div class="panel" id="time"><svg class="ic" id="timeDir" aria-hidden="true"><use href="#i-up"/></svg><b id="timer">0.0</b><small>s</small></div>
+</div>
+<div id="coach" class="panel" role="status"></div>
+<div id="toast" role="status"><div class="panel box"><div class="big" id="tbig"></div><div class="pts" id="tpts"></div><div class="sub" id="tsub"></div></div></div>
+<div id="clickChip" class="panel" role="status"></div>
+
+<canvas id="mini" width="440" height="220" hidden></canvas>
+<button id="miniToggle" class="sm" aria-pressed="true">Show minimap</button>
+<div id="help" class="panel"></div>
+<div id="touchbar">
+  <button id="touchBoost" class="primary">Boost</button>
+  <button id="touchHint">Hint</button>
+</div>
+
+<!-- Shape Guesser -->
+<div class="qpanel hidden" id="shapeUI">
+  <div class="eyebrow">Which country?</div>
+  <canvas id="shapeCv" width="840" height="630"></canvas>
+  <div id="shapeWord" class="num" aria-live="polite"></div>
+  <div class="qrow">
+    <div class="acwrap"><input class="q" id="shapeIn" placeholder="Type the country this shape belongs to" aria-label="Country name" autocomplete="off" spellcheck="false"><div class="ac" id="shapeAc"></div></div>
+    <button id="shapeGo" class="primary">Check guess</button>
+  </div>
+  <div class="qrow">
+    <button class="text" id="shapeHint">Reveal a hint (−150)</button>
+    <button class="text" id="shapeSkip">Skip this shape</button>
+  </div>
+  <div class="qres" id="shapeMsg" role="status"></div>
+</div>
+
+<!-- Border Quiz -->
+<div class="dock panel hidden" id="borderUI">
+  <div class="chips" id="bChips"></div>
+  <div class="qrow">
+    <div class="acwrap"><input class="q" id="borderIn" placeholder="Type a country that borders it" aria-label="Neighbouring country" autocomplete="off" spellcheck="false"><div class="ac up" id="borderAc"></div></div>
+    <button id="borderGo" class="primary">Add neighbour</button>
+    <button id="borderDone" class="text">Finish round</button>
+  </div>
+  <div class="qline" id="bMsg" role="status"></div>
+</div>
+
+<!-- Population Rank -->
+<div class="qpanel hidden" id="rankUI">
+  <div class="eyebrow">Most people</div>
+  <div id="rankList"></div>
+  <div class="eyebrow">Fewest people</div>
+  <div class="qrow"><button id="rankGo" class="primary">Lock in this ranking</button><button id="rankNext" class="primary" hidden>Continue</button></div>
+  <div class="qres" id="rankMsg" role="status"></div>
+</div>
+
+<!-- Home -->
+<div id="menu">
+  <div class="scene"><span class="wordmark">Countrees</span></div>
+  <div class="sheet">
+    <div class="container">
+      <section class="hero rise">
+        <h1>Five rounds. Five different games.</h1>
+        <p class="lead">Everyone gets the same run today: one attempt, one score, one streak. Fly, find flags, name borders and rank countries across a live world map.</p>
+        <div class="herorow">
+          <button id="openDaily" class="primary big" aria-busy="true">Play today's challenge</button>
+          <div class="stat" id="homeStreak"><svg class="ic fill" aria-hidden="true"><use href="#i-flame"/></svg><span class="col"><b id="menuStreak">0</b><small>day streak</small></span></div>
+          <div class="stat"><span class="col"><b id="homeReset">--:--:--</b><small>until the next run</small></span></div>
+        </div>
+        <div class="herorow tight"><button id="openLB" class="link">Your best runs</button></div>
+        <p class="small muted playsline" id="playsLine" hidden></p>
+        <div id="resumeBar" class="panel resumebar" hidden role="status">
+          <div class="rtext"><b id="resumeTitle">Run in progress</b><span id="resumeInfo"></span></div>
+          <div class="btns"><button id="resumeGo" class="primary">Resume run</button><button id="resumeDrop" class="text">Discard</button></div>
+        </div>
+        <div id="mapStatus" class="mapstatus" role="status"></div>
+      </section>
+      <section class="practice">
+        <h2>Practice</h2>
+        <p class="muted small">Pick any mode and play it on its own.</p>
+        <div class="grouphead"><span class="eyebrow">Fly</span><span class="colhead">Personal best</span></div>
+        <ul class="modelist" id="listFly">
+          <li><button class="moderow" id="m-classic"><span class="modeglyph"><svg viewBox="0 0 32 32" aria-hidden="true"><path class="g-accent" d="M16 3l2 9 10 6v3l-10-3-1 7 4 3v2l-5-1-5 1v-2l4-3-1-7-10 3v-3l10-6z"/></svg></span><span class="mtext"><span class="mt">Classic <span class="tag-default">Default</span></span><span class="md">Five random countries. Scored on speed and how straight you fly.</span></span><span class="best none" id="best-classic"></span><span class="playcue">Play<svg class="ic" aria-hidden="true"><use href="#i-go"/></svg></span></button></li>
+          <li><button class="moderow" id="m-all-ranked"><span class="modeglyph"><svg viewBox="0 0 32 32" aria-hidden="true"><circle class="g-ocean" cx="16" cy="16" r="12" stroke="var(--ink)" stroke-width="2"/><path class="g-land" d="M9 12q4-5 8-1l-1 5-5 1zM18 18q5-1 6 3l-4 4-3-3z"/></svg></span><span class="mtext"><span class="mt">All Countries <span class="tag-ranked">Ranked Run</span></span><span class="md" id="md-all-ranked"></span></span><span class="best none" id="best-all-ranked"></span><span class="playcue">Play<svg class="ic" aria-hidden="true"><use href="#i-go"/></svg></span></button></li>
+          <li><button class="moderow" id="m-all-chill"><span class="modeglyph"><svg viewBox="0 0 32 32" aria-hidden="true"><circle class="g-ocean" cx="16" cy="16" r="12" stroke="var(--ink)" stroke-width="2"/><path class="g-land" d="M9 12q4-5 8-1l-1 5-5 1zM18 18q5-1 6 3l-4 4-3-3z"/></svg></span><span class="mtext"><span class="mt">All Countries <span class="tag-default">Chill</span></span><span class="md" id="md-all-chill"></span></span><span class="best none" id="best-all-chill"></span><span class="playcue">Play<svg class="ic" aria-hidden="true"><use href="#i-go"/></svg></span></button></li>
+          <li><button class="moderow" id="m-capital"><span class="modeglyph"><svg viewBox="0 0 32 32" aria-hidden="true"><path class="g-accent" d="M16 3a8 8 0 0 1 8 8c0 6-8 17-8 17S8 17 8 11a8 8 0 0 1 8-8z"/><circle class="g-ink" cx="16" cy="11" r="3"/></svg></span><span class="mtext"><span class="mt">Capital Dash</span><span class="md">You get a capital city. Fly into its country before the clock runs out. One free region hint per capital.</span></span><span class="best none" id="best-capital"></span><span class="playcue">Play<svg class="ic" aria-hidden="true"><use href="#i-go"/></svg></span></button></li>
+          <li><button class="moderow" id="m-corridor-sd"><span class="modeglyph"><svg viewBox="0 0 32 32" aria-hidden="true"><path class="g-wrong" d="M3 8l9-3 3 8-3 12-9-2z"/><path class="g-correct" d="M17 6l11 2-1 10-6 8-6-4z"/></svg></span><span class="mtext"><span class="mt">Corridor <span class="tag-ranked">Sudden Death</span></span><span class="md" id="md-corridor-sd"></span></span><span class="best none" id="best-corridor-sd"></span><span class="playcue">Play<svg class="ic" aria-hidden="true"><use href="#i-go"/></svg></span></button></li>
+          <li><button class="moderow" id="m-corridor-chill"><span class="modeglyph"><svg viewBox="0 0 32 32" aria-hidden="true"><path class="g-wrong" d="M3 8l9-3 3 8-3 12-9-2z"/><path class="g-correct" d="M17 6l11 2-1 10-6 8-6-4z"/></svg></span><span class="mtext"><span class="mt">Corridor <span class="tag-default">Chill</span></span><span class="md" id="md-corridor-chill"></span></span><span class="best none" id="best-corridor-chill"></span><span class="playcue">Play<svg class="ic" aria-hidden="true"><use href="#i-go"/></svg></span></button></li>
+          <li><button class="moderow" id="m-mystery"><span class="modeglyph"><svg viewBox="0 0 32 32" aria-hidden="true"><path class="g-land" d="M5 10l8-5 12 3 3 10-8 9-10-2z"/><text x="16" y="21" text-anchor="middle" font-family="Bricolage Grotesque, Arial" font-weight="700" font-size="14" fill="var(--ink)">?</text></svg></span><span class="mtext"><span class="mt">Mystery Corridor</span><span class="md">The same deadly corridor, but the country is hidden. Clues appear as time passes: flag, shape, first letter. Fewer clues, more points.</span></span><span class="best none" id="best-mystery"></span><span class="playcue">Play<svg class="ic" aria-hidden="true"><use href="#i-go"/></svg></span></button></li>
+        </ul>
+        <div class="grouphead"><span class="eyebrow">Click</span><span class="colhead">Personal best</span></div>
+        <ul class="modelist">
+          <li><button class="moderow" id="m-flag"><span class="modeglyph"><svg viewBox="0 0 32 32" aria-hidden="true"><path class="g-ink" d="M7 3v26"/><path class="g-correct" d="M7 5h18v7H7z"/><path class="g-land" d="M7 12h18v7H7z"/></svg></span><span class="mtext"><span class="mt">Flag Finder</span><span class="md">You get a flag. Find the country on the map and click it. 10 flags, 3 tries each.</span></span><span class="best none" id="best-flag"></span><span class="playcue">Play<svg class="ic" aria-hidden="true"><use href="#i-go"/></svg></span></button></li>
+        </ul>
+        <div class="grouphead"><span class="eyebrow">Type</span><span class="colhead">Personal best</span></div>
+        <ul class="modelist">
+          <li><button class="moderow" id="m-shape"><span class="modeglyph"><svg viewBox="0 0 32 32" aria-hidden="true"><path fill="var(--ink)" d="M6 9l9-5 4 4 7 1 2 9-6 3-3 7-6-3-5-5z"/></svg></span><span class="mtext"><span class="mt">Shape Guesser</span><span class="md">A bare silhouette, no map, no labels. Type which country it is. 10 shapes.</span></span><span class="best none" id="best-shape"></span><span class="playcue">Play<svg class="ic" aria-hidden="true"><use href="#i-go"/></svg></span></button></li>
+          <li><button class="moderow" id="m-border"><span class="modeglyph"><svg viewBox="0 0 32 32" aria-hidden="true"><path class="g-land" d="M3 14l7-9 8 2-1 9-8 3z"/><path class="g-accent" d="M12 17l5-10 9 5-1 10-9 4z"/></svg></span><span class="mtext"><span class="mt">Border Quiz</span><span class="md">A country is lit up. Name every country it borders before 60 seconds run out.</span></span><span class="best none" id="best-border"></span><span class="playcue">Play<svg class="ic" aria-hidden="true"><use href="#i-go"/></svg></span></button></li>
+        </ul>
+        <div class="grouphead"><span class="eyebrow">Drag</span><span class="colhead">Personal best</span></div>
+        <ul class="modelist">
+          <li><button class="moderow" id="m-rank"><span class="modeglyph"><svg viewBox="0 0 32 32" aria-hidden="true"><rect class="g-land" x="4" y="4" width="24" height="7" rx="2"/><rect class="g-accent" x="4" y="13" width="24" height="7" rx="2"/><rect class="g-land" x="4" y="22" width="24" height="7" rx="2"/></svg></span><span class="mtext"><span class="mt">Population Rank</span><span class="md">Five countries. Drag them into order, most populous to least. Scored on accuracy.</span></span><span class="best none" id="best-rank"></span><span class="playcue">Play<svg class="ic" aria-hidden="true"><use href="#i-go"/></svg></span></button></li>
+        </ul>
+        <p class="keys">Fly: <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or arrows, <kbd>Shift</kbd> boosts, scroll zooms, <kbd>H</kbd> hints, <kbd>Esc</kbd> opens the menu. On a phone, touch and hold to steer.</p>
+      </section>
+      <footer id="siteFooter"></footer>
+    </div>
+  </div>
+</div>
+
+<!-- Results -->
+<div class="page hidden results" id="end">
+  <div class="container">
+    <div class="topbar"><span class="wordmark">Countrees</span></div>
+    <div class="kicker"><span class="eyebrow" id="ekick"></span><span class="chip" id="pbMark" hidden>New personal best</span></div>
+    <h1 class="pagetitle" id="etitle"></h1>
+    <div class="bigscore" id="fscore">0</div>
+    <p class="small muted endrule" id="endRule"></p>
+    <section class="panel rewards" id="rewards" hidden aria-live="polite" aria-label="Rewards"></section>
+    <canvas id="endMap" class="endmap" width="960" height="480" hidden role="img" aria-label="World map of found and missed countries"></canvas>
+    <div class="maplegend" id="endLegend" hidden><span><i class="f"></i>Found</span><span><i class="m"></i>Missed</span></div>
+    <div class="runwrap" id="frows"></div>
+    <p class="small muted" id="endBest"></p>
+    <div class="savebox" id="lbSubmit">
+      <label for="lbName" class="sr">Name for your best runs</label>
+      <input class="q" id="lbName" maxlength="20" autocomplete="off" spellcheck="false" placeholder="Name for your best runs">
+      <button id="lbGo">Save this run</button>
+    </div>
+    <div class="savemsg" id="lbStatus" role="status" aria-live="polite"></div>
+    <div class="btns">
+      <button id="again" class="primary">Play again</button>
+      <button id="shareBtn"><svg class="ic" aria-hidden="true"><use href="#i-share"/></svg><span id="shareLabel">Share</span></button>
+      <button id="endLB">Your best runs</button>
+      <button id="toDaily" class="text" hidden>Back to today's run</button>
+      <button id="tomenu" class="text">Back home</button>
+    </div>
+  </div>
+</div>
+
+<!-- Share screen: a 9:16 score card made to be screen-recorded -->
+<div id="share" class="hidden" role="dialog" aria-modal="true" aria-label="Share your score">
+  <div class="shareframe">
+    <div class="sharecard" id="shareCard"><div class="sc-inner">
+      <div class="sc-top sc-pop"><canvas class="sc-art" id="scArt" width="900" height="165" aria-hidden="true"></canvas><span class="sc-logo">Countrees</span><span class="sc-tag" id="scTag"></span></div>
+      <div class="sc-mode sc-pop" id="scMode"></div>
+      <div class="sc-scorewrap sc-pop"><div class="sc-score" id="scScore">0</div><div class="sc-unit" id="scUnit">points</div></div>
+      <div class="sc-badges">
+        <span class="sc-grade sc-pop" id="scGrade"></span>
+        <span class="sc-new sc-pop" id="scNew" hidden><svg class="ic fill" aria-hidden="true"><use href="#i-star"/></svg>New best</span>
+        <span class="sc-streak sc-pop" id="scStreak" hidden></span>
+      </div>
+      <div class="sc-foot sc-pop"><div class="sc-cta">Can you beat me?</div><div class="sc-url" id="scUrl"></div></div>
+      <div class="sc-rows" id="scRows"></div>
+    </div></div>
+    <div class="sharectl" id="shareCtl">
+      <h2>Share your score</h2>
+      <p>Screen-record the card, or download it as an image. The recording view hides these buttons and loops the reveal. Tap anywhere or press Esc to leave it.</p>
+      <button id="shareReplay" class="primary"><svg class="ic" aria-hidden="true"><use href="#i-play"/></svg>Replay the reveal</button>
+      <button id="shareRec"><svg class="ic" aria-hidden="true"><use href="#i-record"/></svg>Start recording view</button>
+      <button id="shareNative" hidden><svg class="ic" aria-hidden="true"><use href="#i-send"/></svg>Send with my apps</button>
+      <button id="shareCopy"><svg class="ic" aria-hidden="true"><use href="#i-copy"/></svg>Copy result text</button>
+      <button id="shareSave"><svg class="ic" aria-hidden="true"><use href="#i-image"/></svg>Download score image</button>
+      <button id="shareBack" class="text"><svg class="ic" aria-hidden="true"><use href="#i-back"/></svg>Back to results</button>
+      <div id="shareMsg" role="status" aria-live="polite"></div>
+    </div>
+  </div>
+</div>
+
+<!-- Daily -->
+<div class="page hidden" id="daily" role="dialog" aria-modal="true" aria-labelledby="dailyTitle">
+  <div class="container">
+    <div class="topbar"><span class="wordmark">Countrees</span><button id="dailyClose" class="text"><svg class="ic" aria-hidden="true"><use href="#i-back"/></svg>Back home</button></div>
+    <div id="dailyBanner"></div>
+    <div class="eyebrow" id="dailyDate"></div>
+    <h1 class="pagetitle" id="dailyTitle">Today's run</h1>
+    <div id="dailyBody"></div>
+  </div>
+</div>
+
+<!-- Shop -->
+<div class="page hidden" id="shop" role="dialog" aria-modal="true" aria-labelledby="shopTitle">
+  <div class="container">
+    <div class="topbar"><span class="wordmark">Countrees</span><button id="shopClose" class="text"><svg class="ic" aria-hidden="true"><use href="#i-back"/></svg>Back home</button></div>
+    <h1 class="pagetitle" id="shopTitle">Shop</h1>
+    <p class="lead">Skins change how your plane and contrail look. Nothing else. Hitbox, speed, controls and score stay the same.</p>
+    <div class="shopbal"><span class="coinchip"><svg class="ic" aria-hidden="true"><use href="#i-coin"/></svg><span id="shopCoins">0</span><span class="sr"> coins</span></span><span class="muted small" id="shopSub"></span></div>
+    <div class="panel upgrade" id="shopUpgrade" hidden><div><b>Subscriber hangar</b><span>Concorde, Spitfire and Stealth come with a subscription.</span></div><button id="shopUpgradeBtn" class="primary" type="button">See subscriber perks</button><div id="shopDisclosure"></div></div>
+    <div class="shopgrid" id="shopGrid"></div>
+  </div>
+  <div id="shopToast" class="panel toastbar" role="status" aria-live="polite" hidden></div>
+</div>
+
+<!-- Profile -->
+<div class="page hidden" id="profile" role="dialog" aria-modal="true" aria-labelledby="profTitle">
+  <div class="container">
+    <div class="topbar"><span class="wordmark">Countrees</span><button id="profileClose" class="text"><svg class="ic" aria-hidden="true"><use href="#i-back"/></svg>Back home</button></div>
+    <h1 class="pagetitle" id="profTitle">Pilot profile</h1>
+    <div id="profBody"></div>
+  </div>
+</div>
+
+<!-- Your best runs -->
+<div class="page hidden" id="lb" role="dialog" aria-modal="true" aria-labelledby="lbTitle">
+  <div class="container">
+    <div class="topbar"><span class="wordmark">Countrees</span><button id="lbClose" class="text"><svg class="ic" aria-hidden="true"><use href="#i-back"/></svg>Back home</button></div>
+    <h1 class="pagetitle" id="lbTitle">Your best runs</h1>
+    <div id="lbBanner"></div>
+    <div class="controls">
+      <label class="sr" for="lbMode">Game mode</label><select class="q" id="lbMode"></select>
+      <div class="seg" role="group" aria-label="Time range"><button id="lbToday" aria-pressed="false">Today</button><button id="lbAllTime" aria-pressed="true">All-time</button></div>
+      <div class="whoami"><span>Playing as</span><button class="link" id="lbMeBtn" aria-label="Rename yourself"><span id="lbMeName">Pilot</span><svg class="ic" aria-hidden="true"><use href="#i-pencil"/></svg></button><input class="q" id="lbMeInput" maxlength="20" autocomplete="off" spellcheck="false" aria-label="Your name" hidden></div>
+    </div>
+    <div id="lbMeMsg" role="status" aria-live="polite"></div>
+    <div class="lbwrap">
+      <table id="lbTable" aria-describedby="lbNote">
+        <caption class="sr" id="lbCaption">Your best runs</caption>
+        <thead><tr><th scope="col" class="c-rank">#</th><th scope="col">Player</th><th scope="col" class="c-score">Score</th><th scope="col" class="c-date">Date</th></tr></thead>
+        <tbody id="lbBody"></tbody>
+      </table>
+      <div id="lbEmpty" class="state" hidden></div>
+    </div>
+    <p class="lbnote" id="lbNote">Guest board: saved on this device only. Sign in to join the online ranking.</p>
+  </div>
+</div>
+
+<!-- Paywall: shown when a run cannot start (free plays used, or a subscriber mode). Never shown during a run. -->
+<div class="page hidden" id="paywall" role="dialog" aria-modal="true" aria-labelledby="pwTitle">
+  <div class="container">
+    <div class="topbar"><span class="wordmark">Countrees</span><button id="pwClose" class="text" type="button"><svg class="ic" aria-hidden="true"><use href="#i-back"/></svg>Back home</button></div>
+    <h1 class="pagetitle" id="pwTitle"></h1>
+    <p class="lead" id="pwLead"></p>
+    <p class="small muted" id="pwModes"></p>
+    <div class="panel pwusage" id="pwUsage" hidden></div>
+    <div class="pwplans" id="pwPlans"></div>
+    <div class="panel pwdisc" id="pwDisclosure"></div>
+    <div class="savemsg" id="pwMsg" role="status" aria-live="polite"></div>
+  </div>
+</div>
+
+<!-- Sign in: Google or an email link -->
+<div id="signin" class="scrim hidden" role="dialog" aria-modal="true" aria-labelledby="signinTitle" aria-describedby="signinText">
+  <div class="panel modal">
+    <h2 id="signinTitle" class="display">Sign in</h2>
+    <p id="signinText" class="muted"></p>
+    <button id="signinGoogle" type="button">Continue with Google</button>
+    <div class="ordivider" aria-hidden="true">or</div>
+    <label class="sr" for="signinEmail">Email address</label>
+    <input class="q" id="signinEmail" type="email" autocomplete="email" inputmode="email" placeholder="you@example.com" maxlength="254">
+    <button id="signinEmailGo" type="button" class="primary">Email me a sign-in link</button>
+    <div class="savemsg" id="signinMsg" role="status" aria-live="polite"></div>
+    <div class="btns"><button id="signinClose" class="text" type="button">Not now</button></div>
+  </div>
+</div>
+
+<div id="leave" class="scrim hidden" role="alertdialog" aria-modal="true" aria-labelledby="leaveTitle" aria-describedby="leaveText">
+  <div class="panel modal">
+    <h2 id="leaveTitle" class="display">Leave this game?</h2>
+    <p id="leaveText" class="muted"></p>
+    <div class="btns"><button id="leaveStay" class="primary">Keep playing</button><button id="leaveGo">Leave game</button></div>
+  </div>
+</div>
+
+<div id="pause" class="scrim opaque hidden" role="alertdialog" aria-modal="true" aria-labelledby="pauseTitle" aria-describedby="pauseText">
+  <div class="panel modal">
+    <h2 id="pauseTitle" class="display">Paused</h2>
+    <p id="pauseText" class="muted">Clock stopped. Map hidden.</p>
+    <div id="pauseStats"></div>
+    <div class="btns"><button id="pauseGo" class="primary">Resume</button><button id="pauseFinish">End run here</button></div>
+    <div class="btns"><button id="pauseLeave" class="text">Save and leave</button><button id="pauseDrop" class="text">Abandon run</button></div>
+  </div>
+</div>
+
+<div id="ask" class="scrim hidden" role="alertdialog" aria-modal="true" aria-labelledby="askTitle" aria-describedby="askText">
+  <div class="panel modal">
+    <h2 id="askTitle" class="display"></h2>
+    <p id="askText" class="muted"></p>
+    <div class="btns" id="askBtns"></div>
+  </div>
+</div>
+
+<div id="err" role="alert"><div class="container"><div class="topbar"><span class="wordmark">Countrees</span></div><div class="center"><h1 class="pagetitle">Couldn't load the map</h1><p class="lead">Check your connection and try again.</p><div class="btns"><button id="errRetry" class="primary">Try again</button><a class="link" href="." id="errBack">Back</a></div></div></div></div>
+
+<script src="https://cdn.jsdelivr.net/npm/d3@7/dist/d3.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/topojson-client@3/dist/topojson-client.min.js"></script>
+<script src="data.js"></script>
+<script src="site-config.js"></script>
+<script src="auth.js"></script>
+<script src="leaderboard.js"></script>
+<script src="player.js"></script>
+<script src="site.js"></script>
+<script src="game.js"></script>
+</body>
+</html>

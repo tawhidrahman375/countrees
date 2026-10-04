@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Refund and cancellation policy | Countrees</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700&family=Figtree:wght@400;600;700&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="site.css">
+</head>
+<body class="legal">
+<!-- Written from what the code does today. Every highlighted [TODO: ...] is a fact the site owner must confirm. Values in site-config.js fill the data-site spans. -->
+<main class="lp">
+  <div class="lp-top"><a class="wordmark" href="index.html">Countrees</a><a class="slink" href="index.html">Back to the game</a></div>
+
+  <h1>Refund and cancellation policy</h1>
+  <p class="meta">Effective <span data-site="effectiveDate">[TODO: effective date]</span></p>
+
+  <p>A subscription costs <span data-plan="monthly"></span>, or <span data-plan="yearly"></span>, and renews automatically until you cancel. Checkout is run by Stripe.</p>
+
+  <h2>How to cancel</h2>
+  <p>You can cancel at any time. <span data-site="subscription.cancelHow">[TODO: where to cancel]</span> That opens Stripe's billing page, where you choose Cancel subscription. Or <a href="index.html?billing=1">open billing now</a>: you will be asked to sign in first if you are not. [TODO: confirm that cancellation is switched on in the Stripe Customer Portal settings]</p>
+  <p>If you cannot cancel yourself, email <span data-site="email">[TODO: contact email]</span> and we will do it for you.</p>
+
+  <h2>What happens when you cancel</h2>
+  <ul>
+    <li>You are not charged again.</li>
+    <li>You keep subscriber access until the end of the period you have already paid for.</li>
+    <li>After that, premium skins cannot be worn. Your coins, bests, trophies and skins you bought with coins are kept.</li>
+    <li>If you delete your account instead, the subscription is set to cancel at the end of the period. You keep access until then, and your account and data are deleted on that date.</li>
+  </ul>
+
+  <h2>Refunds</h2>
+  <ul>
+    <li>Refund window for a first purchase: [TODO: decide, for example a number of days].</li>
+    <li>After that, we do not refund the part of a period already paid for, except where the law says we must or where we made a mistake. [TODO: confirm]</li>
+    <li>If you were charged twice or by error, we will refund it.</li>
+    <li>To ask, email <span data-site="email">[TODO: contact email]</span> from the address you paid with, and say what happened. We reply within [TODO: response time].</li>
+    <li>Refunds go back to the original payment method. They can take [TODO: days] to show. [TODO: confirm once Stripe is added]</li>
+  </ul>
+  <p>Coins are earned by playing, not bought, so there is nothing to refund when you spend them on a skin.</p>
+
+  <h2>Cooling-off for UK and EU digital purchases</h2>
+  <p class="note">[TODO: this section needs legal review before launch, including the checkout wording.]</p>
+  <p>If you live in the UK or the EU and buy a digital subscription from us, you normally have 14 days from purchase to change your mind and get a refund.</p>
+  <p>If you ask us to start the subscription straight away, you agree that you may have to pay a proportionate amount for what you used before you cancelled. For digital content that is supplied at once, you may lose the right to cancel, but only if you clearly agree to that at checkout and we confirm it to you.</p>
+
+  <h2>Your legal rights</h2>
+  <p>Nothing here limits the rights you have by law, including if the service is faulty or not as described.</p>
+
+  <h2>Disputes with your bank</h2>
+  <p>Please contact us before disputing a payment. We would rather fix it directly.</p>
+
+  <h2>Contact</h2>
+  <p><span data-site="legalName">[TODO: legal business name]</span>, <span data-site="email">[TODO: contact email]</span>. See the <a href="contact.html">contact page</a> and the <a href="terms.html">terms</a>.</p>
+</main>
+<footer id="siteFooter"></footer>
+<script src="site-config.js"></script>
+<script src="site.js"></script>
+</body>
+</html>
