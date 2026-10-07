@@ -913,7 +913,7 @@
       round++;
       if (mode === 'rank') target = null;
       else if (isSD()) { target = sdNext.target; usedNames.add(target.properties.name); roundLimit = sdTimerFor(round); }
-      else { target = daily ? daily.seq[daily.idx] : pickTarget(); usedNames.add(target.properties.name); if (mode === 'capital') roundLimit = allTimerFor(target); }     // Capital Dash uses the All Countries clock formula
+      else { target = daily ? daily.seq[daily.idx] : pickTarget(); usedNames.add(target.properties.name); if (mode === 'capital') { placeCorridorStart(roundRand()); roundLimit = allTimerFor(target); } }     // Capital Dash: a fresh open-sea start each round (seeded in the daily run), then the All Countries clock formula
     }
 
     danger = dangerT = crashFlash = 0; cor = null;
