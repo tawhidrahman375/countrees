@@ -10,7 +10,7 @@
  */
 var SITE_CONFIG = {
   product: 'Countrees',
-  legalName: 'Countrees',
+  legalName: 'Tawhid Web Services',
   email: 'nocturnalappsupport@gmail.com',
   address: 'London, United Kingdom',
   jurisdiction: 'the laws of England and Wales, and disputes go to the courts of England and Wales',
