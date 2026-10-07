@@ -19,7 +19,7 @@
   <p class="meta">Effective <span data-site="effectiveDate">[TODO: effective date]</span></p>
 
   <h2>The short version</h2>
-  <p>Countrees does not set cookies. It saves things in your browser's local storage instead, which stays on your device. Everything it stores is needed for the game or for staying signed in. Nothing it stores is for advertising or analytics.</p>
+  <p>Countrees does not set cookies. It saves things in your browser's local storage instead, which stays on your device. Everything it stores is needed for the game or for staying signed in. Nothing it stores is for advertising. If you press Accept on the banner, it also stores an optional analytics ID, listed below.</p>
 
   <h2>What is stored</h2>
   <table>
@@ -32,13 +32,15 @@
       <tr><td><code>countrees-cache-v1</code></td><td>The last copy of your account's game progress, to show while you are offline. It is display only. It never unlocks anything.</td><td>Essential. Only after you sign in.</td></tr>
       <tr><td><code>countrees-merge-v1</code></td><td>Which accounts you chose not to add your guest progress to.</td><td>Essential. Only after you sign in.</td></tr>
       <tr><td><code>countrees-consent-v1</code></td><td>Your Accept or Reject choice and when you made it.</td><td>Essential. Remembers your choice so we do not ask again.</td></tr>
+      <tr><td><code>ph_phc_..._posthog</code></td><td>An anonymous random ID for this browser, or your account's user ID once you sign in, and what the analytics library needs to send events. It is created only after you press Accept, and removed when you press Reject non-essential.</td><td>Optional. Analytics, from PostHog.</td></tr>
+      <tr><td><code>__ph_opt_in_out_phc_...</code></td><td>A marker that you withdrew your analytics choice, so the library stays off. Created only if you press Reject after having accepted.</td><td>Optional marker. Keeps analytics off.</td></tr>
       <tr><td><code>flyto-best*</code>, <code>flyto-daily-v1</code>, <code>flyto-run-v1</code>, <code>flyto-lb-v1</code></td><td>Saved by an older version of the game, under its old name. Read once to move your old progress across, then left in place. Delete my data removes them.</td><td>Essential. Only present if you played the older version.</td></tr>
     </tbody>
   </table>
   <p>Countrees does not use session storage or IndexedDB.</p>
 
   <h2>Other companies</h2>
-  <p>Loading the game fetches fonts from Google Fonts, code and map data from jsDelivr, and flag images from flagcdn.com. These are ordinary requests that reveal your IP address to those hosts. We set no cookies for them and know of none they set for these files. [TODO: confirm by checking the browser storage panel on the live site before launch]</p>
+  <p>Loading the game fetches fonts from Google Fonts, code, the PostHog analytics code and map data from jsDelivr, and flag images from flagcdn.com. These are ordinary requests that reveal your IP address to those hosts. We set no cookies for them and know of none they set for these files. [TODO: confirm by checking the browser storage panel on the live site before launch]</p>
   <ul>
     <li><b>Supabase</b>: the sign-in library is loaded only when you sign in or already have a session. Before that, Supabase is not contacted and nothing is stored for it. We checked that creating the library's client sets no cookie, writes no storage key and makes no request until there is a session. [TODO: confirm again on the live site]</li>
     <li><b>Vercel</b> hosts the site. [TODO: confirm on the live site that Vercel sets no cookie on production pages]</li>
@@ -48,7 +50,7 @@
 
   <h2>Your choice</h2>
   <p>The first time you visit, a banner offers Accept and Reject non-essential. Essential storage works whichever you pick, because the game and signing in cannot work without it.</p>
-  <p>Today there is nothing optional to switch on, so both buttons leave the game the same. If we ever add analytics or anything else optional, it will only run after you press Accept, and it will stop if you change your mind.</p>
+  <p>The only optional thing is analytics, from PostHog (EU). It sends nothing until you press Accept. If you press Reject non-essential, or change your mind later, it stops and forgets the ID it made. Essential storage is the same either way. Loading the analytics code itself sends nothing to PostHog.</p>
   <p>You can change your choice at any time with Cookie settings in the footer.</p>
 
   <h2>Clearing what is stored</h2>

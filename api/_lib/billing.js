@@ -4,6 +4,7 @@
 const env = require('./env');
 const cfg = require('./config');
 const store = require('./store');
+const analytics = require('./analytics');
 const SITE = require('../../site-config.js');
 
 let stripe = null, override = null;
@@ -84,6 +85,23 @@ async function applySubscription(sub, hintUserId) {
   return { applied: true, subscriber: live, userId: row.user_id };
 }
 
+// The plan a subscription was bought on: written into its metadata at checkout, else matched from the price id.
+function planOf(sub) {
+  const m = sub && sub.metadata && sub.metadata.plan;
+  if (m && planKeys().indexOf(m) >= 0) return m;
+  const item = sub && sub.items && sub.items.data && sub.items.data[0], pid = item && item.price && item.price.id;
+  for (const k of planKeys()) { try { if (pid && priceId(k) === pid) return k; } catch (e) { /* price id not configured */ } }
+  return null;
+}
+
+// subscription_created / subscription_cancelled, sent to PostHog from the webhook. Only for a player who pressed Accept on the consent banner before
+// checkout (checkout.js stores that as analytics_consent in the subscription metadata), and never for an account that was just deleted.
+async function trackSubscription(name, sub, out, eventId) {
+  if (!out || !out.applied || out.deleted || !out.userId) return;
+  if (!sub.metadata || sub.metadata.analytics_consent !== '1') return;
+  await analytics.capture(name, out.userId, { plan: planOf(sub) }, eventId);
+}
+
 async function currentSubscription(id) {
   try { return await client().subscriptions.retrieve(id); }
   catch (e) { if (e && (e.code === 'resource_missing' || e.statusCode === 404)) return null; throw e; }
@@ -100,9 +118,17 @@ async function handleEvent(event) {
     if (o.client_reference_id && o.customer) await store.setBilling(o.client_reference_id, { stripe_customer_id: typeof o.customer === 'string' ? o.customer : o.customer.id });
     return applySubscription(sub, o.client_reference_id || null);
   }
+  if (event.type === 'customer.subscription.created') {
+    const sub = (await currentSubscription(o.id)) || o;
+    const out = await applySubscription(sub, null);
+    await trackSubscription('subscription_created', sub, out, event.id);
+    return out;
+  }
   if (event.type === 'customer.subscription.updated' || event.type === 'customer.subscription.deleted') {
     const sub = (await currentSubscription(o.id)) || Object.assign({}, o, { status: 'canceled' });
-    return applySubscription(sub, null);
+    const out = await applySubscription(sub, null);
+    if (event.type === 'customer.subscription.deleted') await trackSubscription('subscription_cancelled', sub, out, event.id);
+    return out;
   }
   if (event.type === 'invoice.payment_failed') {
     const subId = o.subscription || (o.parent && o.parent.subscription_details && o.parent.subscription_details.subscription);
@@ -113,4 +139,4 @@ async function handleEvent(event) {
   return { ignored: true };
 }
 
-module.exports = { client, use, planKeys, priceId, planLine, savePercent, consentMessage, submitMessage, applySubscription, handleEvent, money, periodEndOf, ENDED };
+module.exports = { client, use, planKeys, priceId, planLine, savePercent, consentMessage, submitMessage, applySubscription, handleEvent, money, periodEndOf, planOf, ENDED };

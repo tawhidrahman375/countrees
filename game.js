@@ -1501,6 +1501,9 @@
   }
   // the home list: a mode shows "–" until it has been played once, then its personal best (0 if it was played but never scored)
   const playedOnce = key => (PL.stats.runsByKey[key] || 0) > 0 || bestOf(key) != null;
+  // analytics (analytics.js): a no-op until the player accepts the consent banner. runKey is the board the current run counts for.
+  const track = (event, props) => { if (window.Analytics) Analytics.track(event, props); };
+  const runKey = () => daily ? 'daily' : variant ? variant.key : mode;
   function zeroBest(key) {
     if (key === 'corridor-sd') return plural(0, 'round', 'rounds');
     if (isAllKey(key)) return `0/${Object.values(CATALOG.continents).reduce((n, l) => n + l.length, 0) || '?'}`;
@@ -1864,6 +1867,9 @@
       plane.x = 1450; plane.y = 750; plane.vx = plane.vy = 0; plane.ang = 0;
       cam.x = plane.x; cam.y = plane.y; trail.length = 0; trailLast = null;
     }
+    const key = runKey();
+    track('game_started', { mode: key });
+    if (playedOnce(key)) track('mode_returned_to', { mode: key });      // PL does not count this run until it settles, so this is a mode played before
     applyMode();
     $('menu').classList.add('hidden'); $('end').classList.add('hidden');
     setHud(true);
@@ -2249,7 +2255,7 @@
         <div class="btns"><button class="primary" id="dailyShare">${ICON('share')}Share result</button><button id="dailyRank">See where I rank</button></div>
         <div class="savemsg" id="dailyMsg" role="status" aria-live="polite"></div></div>
         <h2 class="eyebrow sectionhead">Round by round</h2>${runListHtml(rec.rows, rec.rows.map(r => r.mode))}`;
-      $('dailyShare').onclick = async () => setStatus($('dailyMsg'), (await copyText(dailyShareText(rec, date, s))) ? 'Result copied. Paste it anywhere.' : "Couldn't copy automatically. Try again after clicking the page.", false);
+      $('dailyShare').onclick = async () => (track('share_clicked', { mode: 'daily' }), setStatus($('dailyMsg'), (await copyText(dailyShareText(rec, date, s))) ? 'Result copied. Paste it anywhere.' : "Couldn't copy automatically. Try again after clicking the page.", false));
       $('dailyRank').onclick = () => { closeDaily(true); openLB('daily'); };
     }
   }
@@ -2288,6 +2294,7 @@
   function finishDaily() {
     const rows = dailyRows();
     if (!rs.ended) rs.end('complete');
+    track('daily_challenge_completed');
     if (LB) (pendingSettle || Promise.resolve()).then(() => LB.submit({ mode: 'daily', score, meta: { rounds: rows.length }, skin: skinNow(), runId: rs.runId })).catch(e => console.error(e));   // online rows come from a settled run
     lastRun = { mode: 'daily', board: 'daily', submitted: true };
     $('etitle').textContent = "Today's run is done";
@@ -2568,7 +2575,7 @@
     if (shareOpener && shareOpener !== document.body && document.contains(shareOpener)) shareOpener.focus();
   }
 
-  $('shareBtn').onclick = openShare;
+  $('shareBtn').onclick = () => { track('share_clicked', { mode: runKey() }); openShare(); };
   $('shareBack').onclick = closeShare;
   $('shareReplay').onclick = playShare;
   $('shareRec').onclick = e => { e.stopPropagation(); setShareRec(true); };    // (a click on the card later exits record mode)
@@ -2938,6 +2945,7 @@
   let paywallOpener = null;
   function showPaywall(reason, g, key) {
     paywallOpener = document.activeElement;
+    track('paywall_hit', { mode: key || null });
     const u = (g && g.usage) || USAGE, name = key ? keyName(key) : '';
     $('pwTitle').textContent = reason === 'limit' ? "Today's free plays are used" : reason === 'locked' ? `${name} is for subscribers` : reason === 'offline' ? "You're offline" : 'Go unlimited';
     $('pwLead').textContent = reason === 'offline' ? "Subscriber modes can't start without a connection." :
@@ -2982,7 +2990,12 @@
     if (!Auth.signedIn()) { pendingPlan = plan; openSignin('Sign in to subscribe. A subscription belongs to your account, so it works on every device.'); return; }
     if (btn) setBusy(btn, true);
     setStatus($('pwMsg'), '');
-    try { const r = await Auth.api('POST', 'checkout', { plan }); location.href = r.url; }
+    try {
+      // analytics tells the server whether the player accepted the banner, so the webhook knows if it may send the subscription events
+      const r = await Auth.api('POST', 'checkout', { plan, analytics: !!(window.Analytics && Analytics.enabled()) });
+      track('checkout_started', { plan });
+      location.href = r.url;
+    }
     catch (e) {
       if (btn) setBusy(btn, false);
       setStatus($('pwMsg'), e.code === 'already_subscribed' ? 'You are already subscribed. Use Manage billing in your Profile.' : e.code === 'offline' ? "You're offline." : ((e && e.message) || "Couldn't open checkout."), true);

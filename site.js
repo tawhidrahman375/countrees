@@ -9,7 +9,7 @@
  *   Site.disclosure(el) render the subscription disclosure into el. Use it next to every buy button.
  *
  * Essential storage (game progress in player.js and leaderboard.js) works whatever the choice is.
- * The choice is stored here, in one place, under one key. Any future analytics or tracking must be started
+ * The choice is stored here, in one place, under one key. Analytics (analytics.js) and any other tracking must be started
  * only when consentGiven() is true, and stopped when the choice changes to rejected.
  */
 (function () {
@@ -59,7 +59,7 @@
     el.setAttribute('role', 'region'); el.setAttribute('aria-labelledby', 'consentTitle');
     el.innerHTML =
       '<div class="consent-in"><div class="consent-text"><h2 id="consentTitle">Storage on this device</h2>' +
-      '<p>Countrees saves your game progress in this browser. That is essential, so it always works. There are no ads or analytics today. If optional analytics are added later, they stay off unless you accept. ' +
+      '<p>Countrees saves your game progress in this browser. That is essential, so it always works. Optional analytics (PostHog) count which modes get played. They stay off unless you accept. ' +
       pageLink({ label: 'Cookie policy', href: 'cookies.html' }) + '</p>' +
       '<p class="consent-state" id="consentState" hidden></p></div>' +
       '<div class="consent-btns"><button type="button" class="sbtn" data-choice="rejected">Reject non-essential</button>' +

@@ -27,6 +27,9 @@ module.exports = {
   rateIpMultiplier: 5,                     // callers behind one shared address (a school, a phone network) get this many times the per-user allowance
   rateMaxKeys: 5000,                      // counters kept in memory before the oldest are dropped
 
+  // server-side analytics (api/_lib/analytics.js). The webhook waits at most this long for PostHog, then moves on: analytics never fails a webhook.
+  analyticsTimeoutMs: 2000,
+
   webhookMaxBytes: 1000000,                // largest Stripe event body read
   maxBodyBytes: 200000,                   // largest JSON body accepted (a guest merge or a saved run is the biggest)
   activeRunMaxBytes: 60000,                // largest saved All Countries run stored for a player

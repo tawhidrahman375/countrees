@@ -2,9 +2,12 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://cdn.tailwindcss.com https://code.jquery.com https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2/dist/umd/supabase.js; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' https://flagcdn.com data:; connect-src 'self' https://api.stripe.com https://jqlotapclvxyupmivjmz.supabase.co https://cdn.jsdelivr.net">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://cdn.tailwindcss.com https://code.jquery.com https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2/dist/umd/supabase.js; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' https://flagcdn.com data:; connect-src 'self' https://api.stripe.com https://jqlotapclvxyupmivjmz.supabase.co https://eu.i.posthog.com https://cdn.jsdelivr.net">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Countrees: Geography Games</title>
+<!-- PostHog JS, pinned to one exact version and checked against an SRI hash. Loading it sends nothing: analytics.js calls posthog.init() only after the player accepts the consent banner.
+     To upgrade: change the version, recompute the hash (sha256, base64) of that exact file, and keep it on cdn.jsdelivr.net, which the CSP already allows. -->
+<script src="https://cdn.jsdelivr.net/npm/posthog-js@1.435.8/dist/array.no-external.js" integrity="sha256-Ix1bB81g0mbQm2fVzrrsU0UAkHaO6uVIPNVah0xI2ek=" crossorigin="anonymous" defer></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700&family=Figtree:wght@400;600;700&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
@@ -335,6 +338,7 @@
 <script src="leaderboard.js"></script>
 <script src="player.js"></script>
 <script src="site.js"></script>
+<script src="analytics.js"></script>
 <script src="game.js"></script>
 </body>
 </html>

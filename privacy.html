@@ -22,7 +22,7 @@
   <p>Countrees is a browser geography game run by <span data-site="legalName">[TODO: legal business name]</span>, <span data-site="address">[TODO: business address, if your jurisdiction requires one]</span>. Questions about this policy: <span data-site="email">[TODO: contact email]</span>.</p>
 
   <h2>The short version</h2>
-  <p>You can play as a guest or with an account. A guest has no account and nothing is sent to us: the game saves progress in your own browser. If you sign in, your progress is kept on our servers so it follows you between devices, and so that coins, scores and subscriptions cannot be changed from the browser. We do not sell your data and we run no advertising or analytics.</p>
+  <p>You can play as a guest or with an account. A guest has no account and nothing is sent to us: the game saves progress in your own browser. If you sign in, your progress is kept on our servers so it follows you between devices, and so that coins, scores and subscriptions cannot be changed from the browser. We do not sell your data and we run no advertising. Optional analytics run only if you press Accept on the cookie banner.</p>
 
   <h2>What is stored, and why</h2>
   <table>
@@ -33,6 +33,7 @@
       <tr><td>Player record</td><td>The same game progress as above, plus your player name (a generated one such as NeonComet90, which you can change to up to 20 characters), run ids that have been counted, a log of every coin and XP change, and the number of plays you have started on each UTC day.</td><td>To pay rewards, apply the free play limit and stop forged scores.</td><td>Supabase</td></tr>
       <tr><td>Online scores</td><td>For each run you save: the board, score, time, your player name and the plane skin you wore. Other players see these. They do not see your email address or user ID.</td><td>To show the online ranking.</td><td>Supabase</td></tr>
       <tr><td>Subscription</td><td>A Stripe customer ID and subscription ID, your subscription status, the date the current period ends, whether it is set to cancel, the date a payment first failed (while it is being retried), and, if you ask to delete your account while subscribed, the date it will be deleted. We never see or store your card number.</td><td>To switch subscriber features on and off.</td><td>Supabase, and Stripe holds the billing record</td></tr>
+      <tr><td>Analytics (only if you press Accept)</td><td>Events that say what happened in the game: a paywall was shown and for which mode, checkout was started and for which plan, a game was started and which mode, a daily challenge was finished, the share button was pressed, and a mode you have played before was started again. A subscription starting or ending is also sent, from our server, with the plan. Each event carries an ID: a random one in this browser, or your account's user ID once you sign in. We do not send your email address, name or scores, and we do not record sessions, clicks or page views.</td><td>To see which modes people play and where they stop.</td><td>PostHog (EU)</td></tr>
       <tr><td>Your cookie choice</td><td>Whether you pressed Accept or Reject non-essential, and when.</td><td>To remember your choice.</td><td>Your browser only</td></tr>
     </tbody>
   </table>
@@ -40,7 +41,7 @@
   <p class="note">When you save a run to the online ranking, your player name, score and skin are visible to every player. Pick a name you are happy to share. You can rename yourself at any time, and earlier runs carry the new name. [TODO: decide whether to moderate names, and say how reports are handled]</p>
 
   <h2>What we do not collect</h2>
-  <p>Countrees does not ask for your real name, address, phone number, location or card details. It has no advertising, no analytics and no tracking cookies. Payment details are entered on Stripe's own page, not ours.</p>
+  <p>Countrees does not ask for your real name, address, phone number, location or card details. It has no advertising and no tracking cookies. It sends no analytics unless you press Accept. Payment details are entered on Stripe's own page, not ours.</p>
 
   <h2>Who handles your data</h2>
   <p>To run the game, your browser makes requests to other companies, and some of them process data for us. They see your IP address and browser details, as any website host does.</p>
@@ -52,7 +53,8 @@
       <tr><td>Stripe</td><td>Takes subscription payments and runs the billing page where you cancel. You are sent to Stripe's own pages to pay. Stripe is the controller of the card and payment details you give it. <a href="https://stripe.com/privacy">Their privacy policy</a>.</td><td>Only if you subscribe or open billing</td></tr>
       <tr><td>Google</td><td>"Continue with Google" sign-in, only if you choose it. Google's own pages and cookies apply while you sign in. <a href="https://policies.google.com/privacy">Their privacy policy</a>.</td><td>Only if you choose Google</td></tr>
       <tr><td>Google Fonts (fonts.googleapis.com, fonts.gstatic.com)</td><td>The typefaces. <a href="https://developers.google.com/fonts/docs/privacy">Their privacy information</a>.</td><td>Always</td></tr>
-      <tr><td>jsDelivr (cdn.jsdelivr.net)</td><td>The D3 and topojson-client code, the world map data, and (only when you sign in or are already signed in) the Supabase sign-in library. <a href="https://www.jsdelivr.com/terms/privacy-policy-jsdelivr-net">Their privacy policy</a>.</td><td>Always, the sign-in library only when needed</td></tr>
+      <tr><td>PostHog (eu.i.posthog.com)</td><td>Optional analytics, described above. Region: EU (Frankfurt). Your browser contacts it only after you press Accept, and stops if you change your choice to Reject. Our server also sends it a subscription started or ended event for a player who had pressed Accept before checkout. <a href="https://posthog.com/privacy">Their privacy policy</a>. [TODO: confirm the region and sign the PostHog data processing agreement]</td><td>Only if you accept</td></tr>
+      <tr><td>jsDelivr (cdn.jsdelivr.net)</td><td>The D3 and topojson-client code, the world map data, the PostHog analytics code (the code only: it sends nothing until you accept), and (only when you sign in or are already signed in) the Supabase sign-in library. <a href="https://www.jsdelivr.com/terms/privacy-policy-jsdelivr-net">Their privacy policy</a>.</td><td>Always, the sign-in library only when needed</td></tr>
       <tr><td>flagcdn.com</td><td>Flag images. The image address reveals which flags you were shown. [TODO: link flagcdn.com privacy information]</td><td>Always</td></tr>
     </tbody>
   </table>

@@ -25,6 +25,13 @@ var SITE_CONFIG = {
     anonKey: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImpxbG90YXBjbHZ4eXVwbWl2am16Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTExNDEyNTAsImV4cCI6MjEwNjcxNzI1MH0.WxNtVnx2cbMK0e5-Wv2sjHobsv1O9JyGOkI-arGjQkg'
   },
 
+  // PostHog product analytics (EU cloud). The project key is public by design: it can only add events. Nothing runs until the player presses Accept on
+  // the consent banner (analytics.js), and the server-side subscription events (api/_lib/analytics.js) need that same choice. The ingestion host is also
+  // in the CSP connect-src: the meta tag in index.html and the header in vercel.json. The library is pinned in the <head> of index.html (version + SRI hash).
+  analytics: {
+    posthog: { key: 'phc_xxwwLMHW25DYeeXBcZmCyWRt32Nh4VupA9SXoR8YKLXq', host: 'https://eu.i.posthog.com' }
+  },
+
   // Shown in the footer of every page (index.html and all the legal pages), built by site.js. The ODbL asks for this attribution in any public use of the
   // country data. \u00a9 is the copyright sign.
   attribution: {
@@ -77,6 +84,7 @@ var SITE_CONFIG = {
       licence: 'MIT.',
       todo: '[TODO: the repository does not state where its population figures come from, so their upstream source is unidentified]', url: 'https://github.com/samayo/country-json' },
     { name: 'D3 and topojson-client', use: 'Map projection and drawing, loaded from the jsDelivr CDN.', licence: 'ISC.', url: 'https://d3js.org' },
+    { name: 'PostHog JS', use: 'Optional product analytics, loaded from the jsDelivr CDN. It sends nothing unless you press Accept on the consent banner.', licence: 'MIT.', url: 'https://github.com/PostHog/posthog-js' },
     { name: 'Supabase JS', use: 'Sign-in for accounts, loaded from the jsDelivr CDN only when you sign in or already have a session.', licence: 'MIT.', url: 'https://github.com/supabase/supabase-js' },
     { name: 'Google Fonts', use: 'Bricolage Grotesque, Figtree and JetBrains Mono, loaded from fonts.googleapis.com and fonts.gstatic.com.', licence: 'SIL Open Font License 1.1.', url: 'https://fonts.google.com' }
   ]
