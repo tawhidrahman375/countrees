@@ -10,11 +10,11 @@
  */
 var SITE_CONFIG = {
   product: 'Countrees',
-  legalName: '[TODO: legal business name]',
-  email: '[TODO: contact email]',
-  address: '[TODO: business address, if your jurisdiction requires one]',
+  legalName: 'Countrees',
+  email: 'nocturnalappsupport@gmail.com',
+  address: 'London, United Kingdom',
   jurisdiction: '[TODO: governing law and courts]',
-  effectiveDate: '[TODO: effective date]',
+  effectiveDate: '7 October 2026',
   minAge: 13,
 
   apiBase: '/api',                                         // where the serverless functions live
@@ -60,7 +60,7 @@ var SITE_CONFIG = {
       monthly: { interval: 'month', months: 1, amountCents: 499, label: 'Monthly' },
       yearly: { interval: 'year', months: 12, amountCents: 2999, label: 'Yearly' }
     },
-    taxNote: '[TODO: tax note, for example whether tax is included]',
+    taxNote: 'No tax is added at checkout, so you pay the price shown.',
     cancelHow: 'Open your Profile and press Manage billing. You can also use the link in your Stripe receipt.',
     coolingOffNote: 'At checkout you confirm the price, the automatic renewal and the 14 day cooling-off terms for digital purchases.',
     termsHref: 'terms.html',
