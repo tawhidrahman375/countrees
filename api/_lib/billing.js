@@ -32,8 +32,8 @@ function savePercent() {
 }
 
 // The text Stripe shows beside the required consent checkbox, and above the pay button. Built from site-config.js, so it matches the disclosure.
-function consentMessage(plan) {
-  const o = env.siteOrigin();
+function consentMessage(plan, origin) {
+  const o = origin || env.siteOrigin();
   return 'I agree to the [Terms](' + o + '/' + SITE.subscription.termsHref + ') and the [Refund policy](' + o + '/' + SITE.subscription.refundsHref + '). ' +
     'I understand that I will be charged ' + planLine(plan) + ' and that the subscription renews automatically until I cancel it. ' +
     'I ask for it to start now. I understand that if I live in the UK or the EU, I may lose my 14 day right to cancel for digital content that has been supplied, or have to pay for the days I use.';

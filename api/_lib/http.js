@@ -24,10 +24,10 @@ function clientIp(req) {
 function checkOrigin(req, res) {
   const origin = req.headers.origin;
   if (!origin) return true;
-  let allowed = '';
-  try { allowed = env.siteOrigin(); } catch (e) { return false; }
-  if (origin !== allowed) return false;
-  res.setHeader('Access-Control-Allow-Origin', allowed);
+  let allowed = [];
+  try { allowed = env.siteOrigins(); } catch (e) { return false; }
+  if (allowed.indexOf(origin) < 0) return false;
+  res.setHeader('Access-Control-Allow-Origin', origin);
   res.setHeader('Vary', 'Origin');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type');

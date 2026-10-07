@@ -488,6 +488,21 @@ describe('every route: origin, method, sign-in, size, rate limit', () => {
     const preBad = await P('settle', { method: 'OPTIONS', headers: { origin: 'https://evil.example' } });
     assert.equal(preBad.status, 403);
   });
+  test('the www and the bare host are both the site: every signed-in POST works from either (checkout, play, merge)', async () => {
+    for (const origin of ['https://www.countrees.test', 'https://countrees.test']) {
+      const uid = 'o-' + origin.length;
+      const co = await H.call(checkoutApi, { method: 'POST', token: H.tokenFor(uid), headers: { origin }, body: { plan: 'monthly' } });
+      assert.equal(co.status, 200, origin + ' ' + JSON.stringify(co.json));
+      assert.equal(co.headers['access-control-allow-origin'], origin);
+      const p = stripe._calls.sessions[stripe._calls.sessions.length - 1];
+      assert.equal(p.success_url, origin + '/?checkout=success');                 // the player returns to the host their sign-in lives on
+      assert.equal(p.cancel_url, origin + '/?checkout=cancel');
+      assert.equal((await P('play', { method: 'POST', token: H.tokenFor(uid), headers: { origin }, body: { mode: 'classic', runId: 'run-' + uid + '-abcdef' } })).status, 200);
+      assert.equal((await P('merge', { method: 'POST', token: H.tokenFor(uid), headers: { origin }, body: { guest: { coins: 10 } } })).status, 200);
+    }
+    for (const origin of ['https://evil.example', 'https://countrees.test.evil.example', 'https://sub.countrees.test', 'http://countrees.test'])
+      assert.equal((await H.call(checkoutApi, { method: 'POST', token: H.tokenFor('u1'), headers: { origin }, body: { plan: 'monthly' } })).status, 403, origin);
+  });
   test('methods, unknown actions, bodies', async () => {
     assert.equal((await P('me', { method: 'POST', token: H.tokenFor('u1'), body: {} })).status, 405);
     assert.equal((await P('nope', { token: H.tokenFor('u1') })).status, 404);

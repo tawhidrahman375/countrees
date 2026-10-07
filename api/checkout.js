@@ -10,7 +10,7 @@ const env = require('./_lib/env');
 
 module.exports = (req, res) => serve(req, res, {
   route: 'checkout', methods: ['POST'], auth: true,
-  async run({ user, body }) {
+  async run({ req, user, body }) {
     const plan = body.plan;
     if (typeof plan !== 'string' || billing.planKeys().indexOf(plan) < 0) throw fail(400, 'bad_request', 'Pick a plan.');
     const row = await players.getOrCreate(user.id);
@@ -24,15 +24,18 @@ module.exports = (req, res) => serve(req, res, {
       customer = c.id;
       await store.setBilling(user.id, { stripe_customer_id: customer });
     }
-    const origin = env.siteOrigin();
+    const origin = env.requestOrigin(req);        // the host the player is on, so the Stripe return keeps their sign-in
+    // the browser says whether the player pressed Accept on the consent banner. The webhook only sends analytics events for a subscription that carries it.
+    const meta = { supabase_user_id: user.id, plan };
+    if (body.analytics === true) meta.analytics_consent = '1';
     const session = await stripe.checkout.sessions.create({
       mode: 'subscription',
       customer,
       client_reference_id: user.id,
       line_items: [{ price: billing.priceId(plan), quantity: 1 }],
       consent_collection: { terms_of_service: 'required' },
-      custom_text: { terms_of_service_acceptance: { message: billing.consentMessage(plan) }, submit: { message: billing.submitMessage(plan) } },
-      subscription_data: { metadata: { supabase_user_id: user.id, plan } },
+      custom_text: { terms_of_service_acceptance: { message: billing.consentMessage(plan, origin) }, submit: { message: billing.submitMessage(plan) } },
+      subscription_data: { metadata: meta },
       allow_promotion_codes: false,
       billing_address_collection: 'auto',
       success_url: origin + '/?checkout=success',
