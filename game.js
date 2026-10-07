@@ -34,7 +34,7 @@
     capital: '<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> fly &nbsp;·&nbsp; <kbd>Shift</kbd> boost &nbsp;·&nbsp; scroll zoom &nbsp;·&nbsp; <kbd>H</kbd> region hint (free, once per capital) &nbsp;·&nbsp; <kbd>Esc</kbd> menu',
     fly: '<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> fly &nbsp;·&nbsp; <kbd>Shift</kbd> boost &nbsp;·&nbsp; scroll zoom &nbsp;·&nbsp; <kbd>H</kbd> hint (−150) &nbsp;·&nbsp; <kbd>Esc</kbd> menu',
     all: '<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> fly &nbsp;·&nbsp; <kbd>Shift</kbd> boost &nbsp;·&nbsp; scroll zoom &nbsp;·&nbsp; <kbd>H</kbd> direction hint &nbsp;·&nbsp; <kbd>K</kbd> give up &nbsp;·&nbsp; <kbd>Esc</kbd> pause',
-    'corridor-sd': '<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> fly &nbsp;·&nbsp; stay off the red &nbsp;·&nbsp; <kbd>Shift</kbd> sprint (the red grows) &nbsp;·&nbsp; scroll zoom &nbsp;·&nbsp; <kbd>H</kbd> arrow to the target (one per run) &nbsp;·&nbsp; <kbd>Esc</kbd> menu',
+    'corridor-sd': '<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> fly &nbsp;·&nbsp; stay off the red &nbsp;·&nbsp; <kbd>Shift</kbd> sprint &nbsp;·&nbsp; scroll zoom &nbsp;·&nbsp; <kbd>H</kbd> arrow to the target (one per run) &nbsp;·&nbsp; <kbd>Esc</kbd> menu',
     corridor: '<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> fly &nbsp;·&nbsp; stay off the red &nbsp;·&nbsp; <kbd>Shift</kbd> sprint (the red grows) &nbsp;·&nbsp; scroll zoom &nbsp;·&nbsp; <kbd>H</kbd> arrow + safe gap (−150)&nbsp;·&nbsp; <kbd>Esc</kbd> menu',
     mystery: '<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> fly &nbsp;·&nbsp; stay off the red &nbsp;·&nbsp; scroll zoom &nbsp;·&nbsp; <kbd>H</kbd> reveal the next clue now &nbsp;·&nbsp; <kbd>Esc</kbd> menu',
     flag: 'Click the country &nbsp;·&nbsp; drag or <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> pan &nbsp;·&nbsp; scroll zoom &nbsp;·&nbsp; <kbd>H</kbd> hint (−150) &nbsp;·&nbsp; <kbd>K</kbd> give up &nbsp;·&nbsp; <kbd>Esc</kbd> menu',
@@ -80,9 +80,9 @@
     },
     corridor: {
       timer: { start: 30, end: 20, perRound: 1 },        // Sudden Death clock: seconds, shrinking by perRound each round down to end
-      // Sprint (hold Shift, the same boost as the other flying modes). While it is held every red zone grows by zoneExpand of the width of the opening on each side,
-      // so the safe gap narrows by twice that. The opening is the gate in Sudden Death. In Chill it is the width a gate would have (gate.frac of the border the
-      // target shares with the safe country, less the two buffers). Let go of Shift and the zones snap back at once.
+      // Sprint (hold Shift, the same boost as the other flying modes). Chill only: while it is held every red zone grows by zoneExpand of the width of the opening on each side,
+      // so the safe gap narrows by twice that. The opening is the width a gate would have (gate.frac of the border the target shares with the safe country,
+      // less the two buffers). Let go of Shift and the zones snap back at once. Sudden Death has no growth and no aura.
       sprint: { zoneExpand: 0.15 },
       pool: {
         easyRounds: 2,                                    // rounds drawn from the easiest slice of the pool
@@ -93,8 +93,9 @@
         enclosedSamples: 40,                              // outline points tested for "is this edge a land border"
         borderEps: 2,                                     // world px: an outline point this close to a neighbour counts as border
       },
-      buffer: 14,                                         // world px of red zone around every neighbour and wall
-      bufferFloor: 5,                                     // the fairness check never shrinks a country's buffer below this
+      buffer: 3,                                          // Sudden Death: world px either side of a wall that counts as a crash. No aura around red countries, only touching one crashes
+      bufferFloor: 3,                                     // the fairness check never shrinks it below this
+      chillBuffer: 14,                                    // Chill only: the two buffers a gate would have lost from its width, used to size the Chill opening (sprint growth)
       glowMargin: 12,                                     // the close-call glow starts this far beyond the buffer
       startCue: false,                                    // Chill shows a free arrow for 8 s. Sudden Death does not
       gate: {
@@ -248,7 +249,7 @@
     classic: 'Steer the plane into the named country. W A S D flies, Shift boosts.',
     'all-ranked': 'Reach each named country before its clock runs out. A miss costs a life. Hints are limited.',
     'all-chill': 'Reach each named country. No lives, unlimited hints. A miss just stays unfound.',
-    'corridor-sd': 'One crash ends the run. Find the open gap in the red. The clock shrinks every round. Shift sprints, but the red grows.',
+    'corridor-sd': 'One crash ends the run. Find the open gap in the red. The clock shrinks every round. Shift sprints.',
     capital: 'You get a capital city. Fly into its country before the clock runs out. H shows its region, once per capital.',
     corridor: 'Reach the green country. Touching a red country crashes you, so find the safe gap. Shift sprints, but the red grows.',
     mystery: 'Find the hidden country. Red countries crash you. Clues appear as time passes.',
@@ -971,7 +972,7 @@
   // The width of the opening a Chill round is flown through, in world px: what a Sudden Death gate would be for this target (see sdMakePlan).
   function chillOpening(f, g) {
     const total = borderChains(f, g).reduce((t, c) => t + plen(c), 0);
-    return Math.max(CC.gate.minOpen, CC.gate.frac * total - 2 * CC.buffer);
+    return Math.max(CC.gate.minOpen, CC.gate.frac * total - 2 * CC.chillBuffer);
   }
   // px the red zones are grown by at this moment: 0 unless the plane is sprinting in a Corridor round. Instant on and off, no easing.
   const zoneGrow = () => (sprinting && cor && state === 'playing') ? cor.grow : 0;
@@ -993,7 +994,7 @@
   // Sudden Death: the plan was built and verified before the round started (see sdPickTarget)
   function setupCorridorSD() {
     const plan = sdNext.plan; sdNext = null;
-    cor = { reds: plan.reds, gap: plan.gapF, close: 0, near: false, lastNear: -9, sd: plan, grow: CC.sprint.zoneExpand * Math.max(CC.gate.minOpen, plan.gate ? plan.gate.open : 0) };
+    cor = { reds: plan.reds, gap: plan.gapF, close: 0, near: false, lastNear: -9, sd: plan, grow: 0 };
     completed = new Map([[target, 1]]);
     missedMap = new Map(plan.reds.map(f => [f, 0]));
     placeCorridorStart(Math.random);
@@ -1919,7 +1920,7 @@
     const V = RUN_CONFIG.variants, T = CC.timer, sprintPct = Math.round(CC.sprint.zoneExpand * 100);
     $('md-all-ranked').textContent = `Every country, random order. The clock for each depends on how far away it is. ${plural(V['all-ranked'].lives, 'life', 'lives')}, ${plural(V['all-ranked'].hints, 'hint', 'hints')}. Ranked on countries found, then time.`;
     $('md-all-chill').textContent = 'The same flight with no lives and unlimited hints. Nothing ends the run early. Has its own board.';
-    $('md-corridor-sd').textContent = `One crash ends the run. Endless rounds that get harder, a clock that shrinks from ${T.start} to ${T.end} seconds, ${plural(V['corridor-sd'].hints, 'hint', 'hints')}. Hold Shift to sprint: the red zones grow ${sprintPct}% on each side while you do. Ranked on rounds survived, then score.`;
+    $('md-corridor-sd').textContent = `One crash ends the run. Endless rounds that get harder, a clock that shrinks from ${T.start} to ${T.end} seconds, ${plural(V['corridor-sd'].hints, 'hint', 'hints')}. Hold Shift to sprint. Ranked on rounds survived, then score.`;
     $('md-corridor-chill').textContent = `Reach the green country. Its neighbours are red: touch one and you crash. Find the safe gap. Hold Shift to sprint: the red zones grow ${sprintPct}% on each side while you do. ${MODES.corridor.rounds} rounds, ${LIMITS.corridor} seconds each.`;
   }
 
@@ -3545,20 +3546,9 @@
       const r = 7 / s; ctx.lineWidth = 2.5 / s; ctx.beginPath();
       ctx.moveTo(fe.cen[0] - r, fe.cen[1] - r); ctx.lineTo(fe.cen[0] + r, fe.cen[1] + r); ctx.moveTo(fe.cen[0] + r, fe.cen[1] - r); ctx.lineTo(fe.cen[0] - r, fe.cen[1] + r); ctx.stroke();
     };
-    const sdZones = plan => {                             // Sudden Death: the red buffer around neighbours, and the wall along the closed part of the gap border
+    const sdZones = plan => {                             // Sudden Death: the wall along the closed part of the gap border (no aura around the red countries)
       ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.globalAlpha = 1;
       const trace = w => { ctx.beginPath(); w.forEach((q, i) => i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1])); ctx.stroke(); };
-      const gm = zoneGrow();
-      if (gm > 0) {                                       // sprinting: the grown edge of the zone, pulsing
-        ctx.strokeStyle = rgba('wrong-fill', .3 + .25 * pulse); ctx.lineWidth = (plan.buffer + gm) * 2;
-        for (const r of plan.reds) ctx.stroke(r.path);
-        plan.walls.forEach(trace);
-        ctx.strokeStyle = rgba('wrong', .45 + .45 * pulse); ctx.lineWidth = 3 / s;
-        for (const r of plan.reds) ctx.stroke(r.path);
-      }
-      ctx.strokeStyle = rgba('wrong-fill', .3); ctx.lineWidth = plan.buffer * 2;
-      for (const r of plan.reds) ctx.stroke(r.path);
-      plan.walls.forEach(trace);
       ctx.strokeStyle = C.wrongFill; ctx.lineWidth = 4 / s;
       plan.walls.forEach(trace);
     };
