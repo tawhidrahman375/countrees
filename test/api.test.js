@@ -298,6 +298,26 @@ describe('subscriber status: the signed webhook is the only way in', () => {
     assert.equal(me.json.account.subscriber, true); assert.equal(me.json.account.cancelAtPeriodEnd, true);
   });
 
+  test('a saved customer from another Stripe mode is replaced, so checkout still opens', async () => {
+    await get('u1', 'me');
+    fake._players.get('u1').stripe_customer_id = 'cus_from_test_mode';
+    const realCreate = stripe.checkout.sessions.create;
+    stripe.checkout.sessions.create = async p => {
+      if (p.customer === 'cus_from_test_mode') { const e = new Error('No such customer'); e.code = 'resource_missing'; e.param = 'customer'; throw e; }
+      return realCreate(p);
+    };
+    try {
+      const r = await H.call(checkoutApi, { method: 'POST', token: H.tokenFor('u1'), body: { plan: 'monthly' } });
+      assert.equal(r.status, 200, JSON.stringify(r.json));
+      const made = stripe._calls.customers[stripe._calls.customers.length - 1];
+      assert.equal(made.metadata.supabase_user_id, 'u1');
+      assert.notEqual(fake._players.get('u1').stripe_customer_id, 'cus_from_test_mode');
+      assert.equal(stripe._calls.sessions[stripe._calls.sessions.length - 1].customer, fake._players.get('u1').stripe_customer_id);
+      stripe.checkout.sessions.create = async () => { const e = new Error('No such price'); e.code = 'resource_missing'; e.param = 'line_items[0][price]'; throw e; };
+      assert.equal((await H.call(checkoutApi, { method: 'POST', token: H.tokenFor('u1'), body: { plan: 'monthly' } })).status, 500);      // other Stripe errors are not swallowed
+    } finally { stripe.checkout.sessions.create = realCreate; }
+  });
+
   test('portal and checkout guards', async () => {
     await get('u1', 'me');
     assert.equal((await H.call(portalApi, { method: 'POST', token: H.tokenFor('u1'), body: {} })).status, 409);

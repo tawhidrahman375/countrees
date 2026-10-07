@@ -18,19 +18,18 @@ module.exports = (req, res) => serve(req, res, {
     if (players.hasAccess(row)) throw fail(409, 'already_subscribed', 'You are already subscribed. Use Manage billing to change your plan.');
 
     const stripe = billing.client();
-    let customer = row.stripe_customer_id;
-    if (!customer) {
+    const newCustomer = async () => {
       const c = await stripe.customers.create({ email: user.email || undefined, metadata: { supabase_user_id: user.id } });
-      customer = c.id;
-      await store.setBilling(user.id, { stripe_customer_id: customer });
-    }
+      await store.setBilling(user.id, { stripe_customer_id: c.id });
+      return c.id;
+    };
+    let customer = row.stripe_customer_id || await newCustomer();
     const origin = env.requestOrigin(req);        // the host the player is on, so the Stripe return keeps their sign-in
     // the browser says whether the player pressed Accept on the consent banner. The webhook only sends analytics events for a subscription that carries it.
     const meta = { supabase_user_id: user.id, plan };
     if (body.analytics === true) meta.analytics_consent = '1';
-    const session = await stripe.checkout.sessions.create({
+    const params = {
       mode: 'subscription',
-      customer,
       client_reference_id: user.id,
       line_items: [{ price: billing.priceId(plan), quantity: 1 }],
       consent_collection: { terms_of_service: 'required' },
@@ -40,7 +39,15 @@ module.exports = (req, res) => serve(req, res, {
       billing_address_collection: 'auto',
       success_url: origin + '/?checkout=success',
       cancel_url: origin + '/?checkout=cancel'
-    });
+    };
+    let session;
+    try { session = await stripe.checkout.sessions.create(Object.assign({ customer }, params)); }
+    catch (e) {
+      // the saved customer belongs to another Stripe mode or account (for example one made with a test key before the live key was set): make a new one
+      if (!(e && e.code === 'resource_missing' && e.param === 'customer')) throw e;
+      customer = await newCustomer();
+      session = await stripe.checkout.sessions.create(Object.assign({ customer }, params));
+    }
     return { body: { url: session.url } };
   }
 });
