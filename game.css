@@ -161,6 +161,7 @@
   #touchbar { position: fixed; right: calc(var(--sp-4) + var(--sar)); bottom: calc(var(--sp-4) + var(--sab)); z-index: 5; display: none; flex-direction: column; align-items: flex-end; gap: var(--sp-3); }
   #touchbar button { min-width: 72px; min-height: 56px; font-size: var(--fs-16); box-shadow: var(--elev); -webkit-touch-callout: none; }
   #touchbar #touchBoost { min-width: 96px; min-height: 72px; font-size: var(--fs-20); }
+  #touchbar #touchBoost.latched { background: var(--ink); color: var(--paper-100); }
   #touchbar #touchGiveUp { min-height: 44px; font-size: var(--fs-14); }
   #zoombar { position: fixed; right: calc(var(--sp-4) + var(--sar)); top: 50%; transform: translateY(-50%); z-index: 5; display: none; flex-direction: column; gap: var(--sp-2); }
   #zoombar button { width: 48px; min-height: 48px; padding: 0; box-shadow: var(--elev); }

@@ -261,9 +261,9 @@
   function coachText(k) {
     const t = COACH[k];
     if (!COARSE()) return t;
-    const swapped = t.replace('W A S D flies, Shift boosts.', 'Touch and hold to steer. Hold Boost to speed up.')
+    const swapped = t.replace('W A S D flies, Shift boosts.', 'Drag anywhere to steer. Push further to go faster. Hold Boost to sprint.')
       .replace(/Shift sprints/g, 'Boost sprints').replace('H shows its region', 'Hint shows its region').replace('Click the country', 'Tap the country');
-    return FLY.has(mode) && !/steer/.test(swapped) ? 'Touch and hold to steer. ' + swapped : swapped;
+    return FLY.has(mode) && !/steer/.test(swapped) ? 'Drag anywhere to steer. ' + swapped : swapped;
   }
   const showHelp = on => { helpT = 0; $('help').classList.toggle('show', !!on && !$('hud').hidden && mode !== 'border'); };
   function roundIntro() {
@@ -310,7 +310,10 @@
   let nextTimer = 0, menuT = 0;
   let paused = false;                 // the game freezes while the leave dialog is open
   const keys = new Set();
-  let steer = null;                   // touch / pointer steering target (screen px)
+  let steer = null;                   // mouse steering target (screen px): the plane heads for the cursor
+  let stick = null;                   // touch steering: a floating stick { ax, ay: anchor, x, y: finger, ux, uy: direction, mag: 0..1 }
+  const STICK_R = 56, STICK_DEAD = 8; // px: how far the finger can push from the anchor, and the dead zone around it
+  let boostLatched = false, lastBoostDown = 0;
   const planeScr = { x: 0, y: 0 };    // where the plane is drawn on screen
   // on the home screen the map only shows in the band above the sheet, so the camera centres the plane in that band
   const camOffsetY = () => (state === 'menu' && !$('menu').classList.contains('hidden')) ? (ch / 2 - document.querySelector('#menu .scene').offsetHeight / 2) / scaleNow() : 0;
@@ -1817,7 +1820,7 @@
     document.body.classList.toggle('mini-toggle', flag);                 // Flag Finder: the minimap folds away so it never covers the map you click
     if (flag) { document.body.classList.add('mini-collapsed'); $('miniToggle').textContent = 'Show minimap'; $('miniToggle').setAttribute('aria-pressed', 'false'); }
     else document.body.classList.remove('mini-collapsed');
-    if (!on) { $('help').classList.remove('show'); $('coach').classList.remove('show'); hideChip(); }
+    if (!on) { $('help').classList.remove('show'); $('coach').classList.remove('show'); hideChip(); if (boostLatched) setBoostLatch(false); }
     else syncHudBottom();
   }
   // the coach line sits just under the HUD, whatever height the HUD has (clues, flags and narrow screens make it taller)
@@ -3148,6 +3151,15 @@
   let pdown = null, pinch = null;
   const ptrs = new Map();                                    // pointers currently down on the canvas
   const zoomable = () => (state === 'playing' || state === 'success') && (FLY.has(mode) || FREECAM.has(mode));
+  // analog stick: direction from the anchor, speed from how far the finger is pushed. Past the ring the anchor follows, so the thumb never runs out of room.
+  function moveStick(x, y) {
+    const s = stick; s.x = x; s.y = y;
+    let dx = x - s.ax, dy = y - s.ay, d = Math.hypot(dx, dy);
+    if (d > STICK_R) { s.ax += dx / d * (d - STICK_R); s.ay += dy / d * (d - STICK_R); dx = x - s.ax; dy = y - s.ay; d = STICK_R; }
+    if (d < STICK_DEAD) { s.mag = 0; return; }
+    s.ux = dx / d; s.uy = dy / d;
+    s.mag = 0.3 + 0.7 * Math.min(1, (d - STICK_DEAD) / (STICK_R - STICK_DEAD));
+  }
   const zoomBy = k => { visHT = Math.min(1000, Math.max(220, visHT * k)); };
   const pair = () => { const [a, b] = [...ptrs.values()]; return { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 }; };
   canvas.addEventListener('contextmenu', e => e.preventDefault());
@@ -3155,10 +3167,13 @@
     if (e.isPrimary) { ptrs.clear(); pinch = null; }              // a first touch means no others are down: forget any lost lift
     ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
     canvas.setPointerCapture(e.pointerId);
-    if (ptrs.size === 2 && zoomable()) { pinch = { ...pair(), z: visHT }; pdown = null; steer = null; return; }
+    if (ptrs.size === 2 && zoomable() && !(stick && stick.mag)) { pinch = { ...pair(), z: visHT }; pdown = null; steer = null; stick = null; return; }   // a second finger pinches, unless you are mid-steer
     if (ptrs.size > 1) return;
     pdown = { lx: e.clientX, ly: e.clientY, moved: 0 };
-    if (FLY.has(mode) && state === 'playing') steer = { x: e.clientX, y: e.clientY, touch: e.pointerType !== 'mouse' };
+    if (FLY.has(mode) && state === 'playing') {
+      if (e.pointerType === 'mouse') steer = { x: e.clientX, y: e.clientY };
+      else stick = { ax: e.clientX, ay: e.clientY, x: e.clientX, y: e.clientY, ux: 0, uy: 0, mag: 0 };      // the stick is centred where the thumb lands
+    }
   });
   canvas.addEventListener('pointermove', e => {
     const p = ptrs.get(e.pointerId);
@@ -3172,16 +3187,17 @@
     }
     if (!pdown) return;
     if (steer) { steer.x = e.clientX; steer.y = e.clientY; }
+    if (stick && e.isPrimary) moveStick(e.clientX, e.clientY);
     const dx = e.clientX - pdown.lx, dy = e.clientY - pdown.ly;
     pdown.lx = e.clientX; pdown.ly = e.clientY; pdown.moved += Math.abs(dx) + Math.abs(dy);
     if (isFreeCam() && pdown.moved > 6) { const s = scaleNow(); cam.x -= dx / s; cam.y -= dy / s; camGoal = null; }
   });
   const liftPointer = (e, click) => {
     const had = ptrs.delete(e.pointerId);
-    if (pinch) { if (ptrs.size < 2) pinch = null; pdown = null; steer = null; return; }          // the lift that ends a pinch is never a tap
+    if (pinch) { if (ptrs.size < 2) pinch = null; pdown = null; steer = null; stick = null; return; }          // the lift that ends a pinch is never a tap
     if (!had) return;
     if (click && pdown && pdown.moved < (e.pointerType === 'mouse' ? 6 : 14)) onMapClick(e.clientX, e.clientY);    // a finger wobbles more than a mouse
-    pdown = null; steer = null;
+    pdown = null; steer = null; stick = null;
   };
   canvas.addEventListener('pointerup', e => liftPointer(e, true));
   canvas.addEventListener('pointercancel', e => liftPointer(e, false));
@@ -3192,7 +3208,8 @@
     if (state === 'menu' || state === 'done' || BACKDROP.has(mode)) {      // autopilot loop behind the menu / panels
       return prefersReduced() ? [0, 0] : [Math.cos(menuT * 0.45), Math.sin(menuT * 0.45) * 0.6];
     }
-    if (steer) {                                                          // touch / pointer: steer toward the finger
+    if (stick) return stick.mag ? [stick.ux * stick.mag, stick.uy * stick.mag] : [0, 0];     // touch: the floating stick
+    if (steer) {                                                          // mouse: steer toward the cursor
       const dx = steer.x - planeScr.x, dy = steer.y - planeScr.y, m = Math.hypot(dx, dy);
       if (m > 24) return [dx / m, dy / m];
       return [0, 0];
@@ -3219,7 +3236,7 @@
     const sp = (auto ? 0.55 : 1) * BASE_SPEED * boost;
 
     // smooth acceleration toward the pressed direction (screen-relative)
-    const a = 1 - Math.exp(-3 * dt);
+    const a = 1 - Math.exp(-(stick ? 6 : 3) * dt);                  // the stick gets a snappier response than the keys
     plane.vx += (ix * sp - plane.vx) * a;
     plane.vy += (iy * sp - plane.vy) * a;
 
@@ -3228,7 +3245,7 @@
     let want = null;
     if (has) want = Math.atan2(ix, -iy);
     else if (speed > 25) want = Math.atan2(plane.vx, -plane.vy);
-    if (want !== null) plane.ang = wrapAngle(plane.ang + wrapAngle(want - plane.ang) * (1 - Math.exp(-8 * dt)));
+    if (want !== null) plane.ang = wrapAngle(plane.ang + wrapAngle(want - plane.ang) * (1 - Math.exp(-(stick ? 12 : 8) * dt)));
     { const da = wrapAngle(plane.ang - prevAng) / Math.max(dt, 1e-3); prevAng = plane.ang; bank += (da - bank) * (1 - Math.exp(-8 * dt)); }
 
     const mx = plane.vx * dt, my = plane.vy * dt;
@@ -3307,7 +3324,7 @@
     if (state === 'playing') {                                          // key legend fades after 8s or the first movement; the coach line after 8s
       if ($('help').classList.contains('show')) {
         helpT += dt;
-        if (helpT > 8 || ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].some(k => keys.has(k)) || steer) showHelp(false);
+        if (helpT > 8 || ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].some(k => keys.has(k)) || steer || stick) showHelp(false);
       }
       if (coachT > 0) { coachT -= dt; if (coachT <= 0) $('coach').classList.remove('show'); }
     }
@@ -3658,11 +3675,14 @@
         ctx.restore();
       }
 
-      // touch steering: a line from the plane to the finger, so you can see where you are pointing it
-      if (steer && steer.touch && state === 'playing') {
-        ctx.save(); ctx.lineCap = 'round'; ctx.lineWidth = 3; ctx.setLineDash([1, 9]); ctx.strokeStyle = rgba('paper-100', .9);
-        ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(steer.x, steer.y); ctx.stroke(); ctx.setLineDash([]);
-        ctx.beginPath(); ctx.arc(steer.x, steer.y, 26, 0, 7); ctx.fillStyle = rgba('paper-100', .22); ctx.fill(); ctx.strokeStyle = rgba('paper-100', .9); ctx.stroke();
+      // touch steering: the stick, drawn under the thumb and away from the plane
+      if (stick && state === 'playing') {
+        const dx = stick.x - stick.ax, dy = stick.y - stick.ay, d = Math.hypot(dx, dy) || 1, k = Math.min(1, d / STICK_R);
+        ctx.save(); ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.arc(stick.ax, stick.ay, STICK_R, 0, 7);
+        ctx.fillStyle = rgba('paper-100', .16); ctx.fill(); ctx.strokeStyle = rgba('paper-100', .8); ctx.stroke();
+        ctx.beginPath(); ctx.arc(stick.ax + dx / d * k * STICK_R, stick.ay + dy / d * k * STICK_R, 22, 0, 7);
+        ctx.fillStyle = rgba('paper-100', .9); ctx.fill(); ctx.strokeStyle = rgba('ink', .7); ctx.stroke();
         ctx.restore();
       }
 
@@ -3715,7 +3735,7 @@
   function setPaused(on) {
     paused = on;
     if (rs) { if (on) rs.pause(); else rs.resume(); }
-    if (on) { keys.clear(); steer = null; } else last = performance.now();
+    if (on) { keys.clear(); steer = null; stick = null; setBoostLatch(false); } else last = performance.now();
   }
   function openLeave() {
     if (state !== 'playing' && state !== 'success') return;
@@ -3758,8 +3778,21 @@
   function setMapStatus(msg, err) { const el = $('mapStatus'); el.textContent = msg || ''; el.classList.toggle('err', !!err); }
   $('errRetry').onclick = () => location.reload();
   $('rankNext').onclick = () => { if (state === 'success') nextTimer = 0; };
-  $('touchBoost').addEventListener('pointerdown', e => { keys.add('ShiftLeft'); e.preventDefault(); });
-  for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) $('touchBoost').addEventListener(ev, () => keys.delete('ShiftLeft'));
+  // Boost: hold it, or double-tap to keep it on until the next tap
+  function setBoostLatch(on) {
+    boostLatched = on;
+    const b = $('touchBoost');
+    b.classList.toggle('latched', on); b.setAttribute('aria-pressed', String(on)); b.textContent = on ? 'Boost on' : 'Boost';
+    if (on) keys.add('ShiftLeft'); else keys.delete('ShiftLeft');
+  }
+  $('touchBoost').addEventListener('pointerdown', e => {
+    e.preventDefault();
+    if (boostLatched) { setBoostLatch(false); lastBoostDown = 0; return; }
+    const now = performance.now();
+    if (now - lastBoostDown < 350) { setBoostLatch(true); lastBoostDown = 0; return; }
+    lastBoostDown = now; keys.add('ShiftLeft');
+  });
+  for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) $('touchBoost').addEventListener(ev, () => { if (!boostLatched) keys.delete('ShiftLeft'); });
   $('touchHint').onclick = useHint;
   let giveUpArm = 0;
   $('touchGiveUp').onclick = () => {                         // it costs a round, so a stray tap only arms it
