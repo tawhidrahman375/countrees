@@ -203,6 +203,7 @@
   const ICON = (n, c) => `<svg class="ic${c ? ' ' + c : ''}" aria-hidden="true"><use href="#i-${n}"/></svg>`;
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const prefersReduced = () => window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const COARSE = () => !!(window.matchMedia && matchMedia('(pointer: coarse)').matches);      // a touch screen is the main pointer
   // loading state for buttons: spinner via aria-busy, optional label swap
   const setBusy = (el, on, label) => {
     if (on) { if (label) { el.dataset.label = el.textContent; el.textContent = label; } el.setAttribute('aria-busy', 'true'); }
@@ -256,11 +257,19 @@
     flag: 'Click the country this flag belongs to. You get 3 tries.',
     border: 'Name every country that touches the lit one.',
   };
+  // the same lines with the keys swapped for the on-screen controls
+  function coachText(k) {
+    const t = COACH[k];
+    if (!COARSE()) return t;
+    const swapped = t.replace('W A S D flies, Shift boosts.', 'Touch and hold to steer. Hold Boost to speed up.')
+      .replace(/Shift sprints/g, 'Boost sprints').replace('H shows its region', 'Hint shows its region').replace('Click the country', 'Tap the country');
+    return FLY.has(mode) && !/steer/.test(swapped) ? 'Touch and hold to steer. ' + swapped : swapped;
+  }
   const showHelp = on => { helpT = 0; $('help').classList.toggle('show', !!on && !$('hud').hidden && mode !== 'border'); };
   function roundIntro() {
     if (round === 1) showHelp(true);
     const ck = variant && !daily && COACH[variant.key] ? variant.key : mode;
-    if (!seenModes.has(ck) && COACH[ck]) { seenModes.add(ck); $('coach').textContent = COACH[ck]; $('coach').classList.add('show'); coachT = 8; }
+    if (!seenModes.has(ck) && COACH[ck]) { seenModes.add(ck); $('coach').textContent = coachText(ck); $('coach').classList.add('show'); coachT = 8; }
     else { $('coach').classList.remove('show'); coachT = 0; }
   }
   let chipTimer = 0;
@@ -1801,12 +1810,22 @@
     $('hud').hidden = !on;
     const fly = on && FLY.has(mode), flag = on && mode === 'flag';
     document.body.classList.toggle('flying', fly);
+    document.body.classList.toggle('hudon', on);
+    document.body.classList.toggle('hudflag', flag);
+    document.body.classList.toggle('hudall', on && mode === 'all');
     $('mini').hidden = !(fly || flag);
     document.body.classList.toggle('mini-toggle', flag);                 // Flag Finder: the minimap folds away so it never covers the map you click
     if (flag) { document.body.classList.add('mini-collapsed'); $('miniToggle').textContent = 'Show minimap'; $('miniToggle').setAttribute('aria-pressed', 'false'); }
     else document.body.classList.remove('mini-collapsed');
     if (!on) { $('help').classList.remove('show'); $('coach').classList.remove('show'); hideChip(); }
+    else syncHudBottom();
   }
+  // the coach line sits just under the HUD, whatever height the HUD has (clues, flags and narrow screens make it taller)
+  function syncHudBottom() {
+    const r = $('hud').getBoundingClientRect();
+    if (r.height > 0) document.documentElement.style.setProperty('--hudb', Math.round(r.bottom + 8) + 'px');
+  }
+  if (window.ResizeObserver) new ResizeObserver(syncHudBottom).observe($('hud'));
 
   function applyMode() {
     document.body.classList.toggle('limited', perRoundClock(mode) || !!LIMITS[mode]);
@@ -3067,6 +3086,7 @@
     if (state !== 'playing' || mode !== 'rank') return;
     const card = e.target.closest('.rcard');
     if (!card) return;
+    if (e.pointerType !== 'mouse' && !e.target.closest('.grip')) return;      // touch: only the handle drags, so the rest of the card scrolls the page
     drag = { card, grab: e.clientY - card.getBoundingClientRect().top };
     card.classList.add('drag'); card.setPointerCapture(e.pointerId);
     e.preventDefault();
@@ -3124,25 +3144,49 @@
     visHT = Math.min(1000, Math.max(220, visHT * Math.exp(e.deltaY * 0.001)));
   }, { passive: true });
 
-  // drag to pan + click to pick (map modes)
-  let pdown = null;
+  // drag to pan + click to pick (map modes); two fingers pinch to zoom
+  let pdown = null, pinch = null;
+  const ptrs = new Map();                                    // pointers currently down on the canvas
+  const zoomable = () => (state === 'playing' || state === 'success') && (FLY.has(mode) || FREECAM.has(mode));
+  const zoomBy = k => { visHT = Math.min(1000, Math.max(220, visHT * k)); };
+  const pair = () => { const [a, b] = [...ptrs.values()]; return { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 }; };
+  canvas.addEventListener('contextmenu', e => e.preventDefault());
   canvas.addEventListener('pointerdown', e => {
-    pdown = { lx: e.clientX, ly: e.clientY, moved: 0 };
-    if (FLY.has(mode) && state === 'playing') steer = { x: e.clientX, y: e.clientY };
+    if (e.isPrimary) { ptrs.clear(); pinch = null; }              // a first touch means no others are down: forget any lost lift
+    ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
     canvas.setPointerCapture(e.pointerId);
+    if (ptrs.size === 2 && zoomable()) { pinch = { ...pair(), z: visHT }; pdown = null; steer = null; return; }
+    if (ptrs.size > 1) return;
+    pdown = { lx: e.clientX, ly: e.clientY, moved: 0 };
+    if (FLY.has(mode) && state === 'playing') steer = { x: e.clientX, y: e.clientY, touch: e.pointerType !== 'mouse' };
   });
   canvas.addEventListener('pointermove', e => {
+    const p = ptrs.get(e.pointerId);
+    if (p) { p.x = e.clientX; p.y = e.clientY; }
+    if (pinch && ptrs.size >= 2) {
+      const now = pair();
+      visHT = Math.min(1000, Math.max(220, pinch.z * pinch.d / now.d));                // fingers apart = closer in
+      if (isFreeCam()) { const s = scaleNow(); cam.x -= (now.mx - pinch.mx) / s; cam.y -= (now.my - pinch.my) / s; camGoal = null; }
+      pinch.mx = now.mx; pinch.my = now.my;
+      return;
+    }
     if (!pdown) return;
     if (steer) { steer.x = e.clientX; steer.y = e.clientY; }
     const dx = e.clientX - pdown.lx, dy = e.clientY - pdown.ly;
     pdown.lx = e.clientX; pdown.ly = e.clientY; pdown.moved += Math.abs(dx) + Math.abs(dy);
-    if (isFreeCam() && pdown.moved > 4) { const s = scaleNow(); cam.x -= dx / s; cam.y -= dy / s; camGoal = null; }
+    if (isFreeCam() && pdown.moved > 6) { const s = scaleNow(); cam.x -= dx / s; cam.y -= dy / s; camGoal = null; }
   });
-  canvas.addEventListener('pointerup', e => {
-    if (pdown && pdown.moved < 6) onMapClick(e.clientX, e.clientY);
+  const liftPointer = (e, click) => {
+    const had = ptrs.delete(e.pointerId);
+    if (pinch) { if (ptrs.size < 2) pinch = null; pdown = null; steer = null; return; }          // the lift that ends a pinch is never a tap
+    if (!had) return;
+    if (click && pdown && pdown.moved < (e.pointerType === 'mouse' ? 6 : 14)) onMapClick(e.clientX, e.clientY);    // a finger wobbles more than a mouse
     pdown = null; steer = null;
-  });
-  canvas.addEventListener('pointercancel', () => { pdown = null; steer = null; });
+  };
+  canvas.addEventListener('pointerup', e => liftPointer(e, true));
+  canvas.addEventListener('pointercancel', e => liftPointer(e, false));
+  $('zoomIn').onclick = () => zoomBy(0.72);
+  $('zoomOut').onclick = () => zoomBy(1 / 0.72);
 
   function inputDir() {
     if (state === 'menu' || state === 'done' || BACKDROP.has(mode)) {      // autopilot loop behind the menu / panels
@@ -3614,6 +3658,14 @@
         ctx.restore();
       }
 
+      // touch steering: a line from the plane to the finger, so you can see where you are pointing it
+      if (steer && steer.touch && state === 'playing') {
+        ctx.save(); ctx.lineCap = 'round'; ctx.lineWidth = 3; ctx.setLineDash([1, 9]); ctx.strokeStyle = rgba('paper-100', .9);
+        ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(steer.x, steer.y); ctx.stroke(); ctx.setLineDash([]);
+        ctx.beginPath(); ctx.arc(steer.x, steer.y, 26, 0, 7); ctx.fillStyle = rgba('paper-100', .22); ctx.fill(); ctx.strokeStyle = rgba('paper-100', .9); ctx.stroke();
+        ctx.restore();
+      }
+
       drawPlane(px, py, plane.ang);
     }
 
@@ -3709,6 +3761,20 @@
   $('touchBoost').addEventListener('pointerdown', e => { keys.add('ShiftLeft'); e.preventDefault(); });
   for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) $('touchBoost').addEventListener(ev, () => keys.delete('ShiftLeft'));
   $('touchHint').onclick = useHint;
+  let giveUpArm = 0;
+  $('touchGiveUp').onclick = () => {                         // it costs a round, so a stray tap only arms it
+    const b = $('touchGiveUp');
+    if (!giveUpArm) { b.textContent = 'Sure?'; giveUpArm = setTimeout(() => { giveUpArm = 0; b.textContent = 'Give up'; }, 2200); return; }
+    clearTimeout(giveUpArm); giveUpArm = 0; b.textContent = 'Give up'; giveUp();
+  };
+  $('touchbar').addEventListener('contextmenu', e => e.preventDefault());
+  // the on-screen keyboard: lift the docked inputs above it where the browser does not resize the page itself (iOS)
+  if (window.visualViewport) {
+    const vv = visualViewport, setKb = () => document.documentElement.style.setProperty('--kb', (vv.scale > 1.02 ? 0 : Math.max(0, Math.round(innerHeight - vv.height - vv.offsetTop))) + 'px');
+    vv.addEventListener('resize', setKb); vv.addEventListener('scroll', setKb); setKb();
+  }
+  $('shapeIn').addEventListener('focus', () => setTimeout(() => $('shapeIn').scrollIntoView({ block: 'center', behavior: 'smooth' }), 300));
+  $('shapeAc').classList.toggle('up', COARSE());           // suggestions open upward on a phone, clear of the keyboard
   $('miniToggle').onclick = () => {
     const off = document.body.classList.toggle('mini-collapsed');
     $('miniToggle').textContent = off ? 'Show minimap' : 'Hide minimap'; $('miniToggle').setAttribute('aria-pressed', String(!off));

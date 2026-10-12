@@ -3,7 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://cdn.tailwindcss.com https://code.jquery.com https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2/dist/umd/supabase.js; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' https://flagcdn.com data:; connect-src 'self' https://api.stripe.com https://jqlotapclvxyupmivjmz.supabase.co https://eu.i.posthog.com https://cdn.jsdelivr.net">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+<meta name="theme-color" content="#F4EEDF">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Countrees">
+<meta name="format-detection" content="telephone=no">
 <title>Countrees: Geography Games</title>
 <!-- PostHog JS, pinned to one exact version and checked against an SRI hash. Loading it sends nothing: analytics.js calls posthog.init() only after the player accepts the consent banner.
      To upgrade: change the version, recompute the hash (sha256, base64) of that exact file, and keep it on cdn.jsdelivr.net, which the CSP already allows. -->
@@ -72,9 +78,14 @@
 <canvas id="mini" width="440" height="220" hidden></canvas>
 <button id="miniToggle" class="sm" aria-pressed="true">Show minimap</button>
 <div id="help" class="panel"></div>
+<div id="zoombar">
+  <button id="zoomIn" aria-label="Zoom in"><svg class="ic" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+  <button id="zoomOut" aria-label="Zoom out"><svg class="ic" aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+</div>
 <div id="touchbar">
   <button id="touchBoost" class="primary">Boost</button>
   <button id="touchHint">Hint</button>
+  <button id="touchGiveUp">Give up</button>
 </div>
 
 <!-- Shape Guesser -->
@@ -160,7 +171,8 @@
         <ul class="modelist">
           <li><button class="moderow" id="m-rank"><span class="modeglyph"><svg viewBox="0 0 32 32" aria-hidden="true"><rect class="g-land" x="4" y="4" width="24" height="7" rx="2"/><rect class="g-accent" x="4" y="13" width="24" height="7" rx="2"/><rect class="g-land" x="4" y="22" width="24" height="7" rx="2"/></svg></span><span class="mtext"><span class="mt">Population Rank</span><span class="md">Five countries. Drag them into order, most populous to least. Scored on accuracy.</span></span><span class="best none" id="best-rank"></span><span class="playcue">Play<svg class="ic" aria-hidden="true"><use href="#i-go"/></svg></span></button></li>
         </ul>
-        <p class="keys">Fly: <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or arrows, <kbd>Shift</kbd> boosts, scroll zooms, <kbd>H</kbd> hints, <kbd>Esc</kbd> opens the menu. On a phone, touch and hold to steer.</p>
+        <p class="keys kb-only">Fly: <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or arrows, <kbd>Shift</kbd> boosts, scroll zooms, <kbd>H</kbd> hints, <kbd>Esc</kbd> opens the menu. On a phone, touch and hold to steer.</p>
+        <p class="keys touch-only">On a phone: touch and hold to steer the plane, hold Boost to go faster, pinch or use + and − to zoom, drag to pan the map. Hint and Menu are on screen.</p>
       </section>
       <footer id="siteFooter"></footer>
     </div>
