@@ -186,7 +186,15 @@
       freePlaysPerDay: 5,
       countDaily: false,                // false: the daily run does not use up a free play
       dailyIgnoresLocks: true,          // the daily is made of whatever modes the date picks, locked or not, and is free for everyone
-      lockedBoards: ['corridor-sd', 'mystery', 'all-ranked', 'all-chill']      // board keys (variant, else mode). Every other board is free
+      lockedBoards: ['corridor-sd', 'mystery', 'all-ranked', 'all-chill', 'knockout-open']      // board keys (variant, else mode). Every other board is free
+    },
+    // Country Knockout. It is not scored, paid or ranked: the economy only decides who may start one.
+    //   knockout-daily  free: one game per UTC day, on the continent of the day (continents rotate in this order, one a day from rotationEpoch)
+    //   knockout-open   subscribers: any continent, harder rule sets, unlimited replays
+    knockout: {
+      variants: ['knockout-daily', 'knockout-open'],
+      continents: ['Europe', 'Americas', 'Africa', 'Asia'],
+      rotationEpoch: '2026-01-05'
     },
     // what the server checks on a finished-run summary before it pays anything. A browser can send any numbers, so these bound them.
     validation: {
@@ -327,6 +335,7 @@
       log: [],                                        // transaction log, newest last
       paid: {},                                       // runId -> receipt, so a run pays once
       activeRun: null,
+      ko: { day: null },                              // Country Knockout: the UTC day of the last free game (the server's copy of the once-a-day limit)
       migrated: null
     };
   }
@@ -435,6 +444,7 @@
   // ---- run keys, the free tier and plausibility. Pure: the browser and the server use the same functions. ----
   // which mode and variant combinations exist: All Countries and Corridor always have a variant, the rest never do, the daily has none
   function runKindOk(mode, variant) {
+    if (mode === 'knockout') return ECONOMY_CONFIG.knockout.variants.indexOf(variant) >= 0;
     if (MODES.indexOf(mode) < 0) return false;
     if (variant != null && VARIANTS.indexOf(variant) < 0) return false;
     if (mode === 'daily') return variant == null;
@@ -449,7 +459,15 @@
     if (key === 'daily' && G.dailyIgnoresLocks) return false;
     return G.lockedBoards.indexOf(key) >= 0;
   }
-  function countsAsPlay(key) { return key === 'daily' ? !!ECONOMY_CONFIG.gating.countDaily : true; }
+  function countsAsPlay(key) {
+    if (key.indexOf('knockout-') === 0) return false;           // Country Knockout has its own limit, see knockoutContinent and the knockout-daily rule
+    return key === 'daily' ? !!ECONOMY_CONFIG.gating.countDaily : true;
+  }
+  // the continent a free player may play on a given UTC day (YYYY-MM-DD). One a day, in ECONOMY_CONFIG.knockout.continents order.
+  function knockoutContinent(day) {
+    var K = ECONOMY_CONFIG.knockout, n = Math.round((Date.parse(day + 'T00:00:00Z') - Date.parse(K.rotationEpoch + 'T00:00:00Z')) / 864e5), len = K.continents.length;
+    return K.continents[((n % len) + len) % len];
+  }
   function boardIdOf(key) { var b = ECONOMY_CONFIG.boards[key]; return b && b.board ? b.board : key; }
 
   // the playable countries per continent, built from data.js rows (the server has no map to build it from)
@@ -702,7 +720,7 @@
   var core = {
     ECONOMY_CONFIG: ECONOMY_CONFIG, SKINS_CONFIG: SKINS_CONFIG, blank: blank, migrate: migrate, clone: clone, num: num, uuid: uuid, validate: validate, plausible: plausible,
     settle: settle, computePayout: computePayout, levelInfo: levelInfo, isBetter: isBetter, bestFrom: bestFrom, evalTrophies: evalTrophies, shiftDay: shiftDay,
-    boardOf: boardOf, keyOf: keyOf, utcDay: utcDay, nextUtcMidnight: nextUtcMidnight, isLocked: isLocked, countsAsPlay: countsAsPlay, boardIdOf: boardIdOf,
+    boardOf: boardOf, keyOf: keyOf, utcDay: utcDay, nextUtcMidnight: nextUtcMidnight, isLocked: isLocked, countsAsPlay: countsAsPlay, boardIdOf: boardIdOf, knockoutContinent: knockoutContinent,
     MODES: MODES, VARIANTS: VARIANTS, boardEntryOf: boardEntryOf, runKindOk: runKindOk, catalogFrom: catalogFrom, applyCatalog: applyCatalog, purchaseSkin: purchaseSkin, equipSkin: equipSkin, syncPremium: syncPremium,
     subscriberOf: subscriberOf, effectiveSkin: effectiveSkin, skinById: skinById, out: out, receiptOf: receiptOf, awardCoins: awardCoins, awardXp: awardXp, spendCoins: spendCoins
   };
@@ -713,7 +731,8 @@
   root.SKINS_CONFIG = SKINS_CONFIG;
   root.Economy = {
     config: ECONOMY_CONFIG, blank: blank, levelInfo: levelInfo, computePayout: computePayout, isBetter: isBetter, bestFrom: bestFrom,
-    evalTrophies: evalTrophies, shiftDay: shiftDay, boardOf: boardOf, isLocked: isLocked, keyOf: keyOf
+    evalTrophies: evalTrophies, shiftDay: shiftDay, boardOf: boardOf, isLocked: isLocked, keyOf: keyOf, knockoutContinent: knockoutContinent, utcDay: utcDay, nextUtcMidnight: nextUtcMidnight,
+    knockoutLast: { get: function () { return readKo().last || null; }, set: function (last) { var d = readKo(); d.last = last; writeKo(d); } }     // the result of the last Knockout, for the home row
   };
 
   // ===========================================================================
@@ -721,9 +740,12 @@
   // ===========================================================================
   var PLAYS_KEY = 'countrees-plays-v1';          // { day (UTC), count }: plays started today on this device
   var MERGE_KEY = 'countrees-merge-v1';          // account ids that were offered the guest merge and said no
+  var KO_KEY = 'countrees-knockout-v1';          // { day (UTC) of the last free Country Knockout started on this device, last: the result of the last game }
   var CACHE_KEY = 'countrees-cache-v1';          // the last server copy of a signed-in player, for display while offline
 
   function readPlays() { var d = readJSON(PLAYS_KEY), today = utcDay(Date.now()); return d && d.day === today && num(d.count) >= 0 ? d : { day: today, count: 0 }; }
+  function readKo() { var d = readJSON(KO_KEY); return d && typeof d === 'object' ? d : {}; }
+  function writeKo(d) { try { localStorage.setItem(KO_KEY, JSON.stringify(d)); } catch (e) { /* storage blocked: not remembered */ } }
   function usageLocal() {
     var u = readPlays();
     return { subscriber: false, used: u.count, limit: ECONOMY_CONFIG.gating.freePlaysPerDay, resetsAt: nextUtcMidnight(Date.now()), source: 'device' };
@@ -798,7 +820,12 @@
       return new Promise(function (resolve) {
         var key = runKey(meta), G = ECONOMY_CONFIG.gating;
         if (isLocked(key, false)) return resolve({ ok: false, reason: 'locked', ticket: null, usage: usageLocal() });
-        if (!meta.resume && countsAsPlay(key)) {
+        if (key === 'knockout-daily') {                           // free Knockout: today's continent, once a day, counted on this device
+          var today = utcDay(Date.now()), ko = readKo();
+          if (meta.continent !== knockoutContinent(today)) return resolve({ ok: false, reason: 'locked', ticket: null, usage: usageLocal() });
+          if (ko.day === today) return resolve({ ok: false, reason: 'ko-daily', ticket: null, usage: usageLocal() });
+          ko.day = today; writeKo(ko);
+        } else if (!meta.resume && countsAsPlay(key)) {
           var u = readPlays();
           if (u.count >= G.freePlaysPerDay) return resolve({ ok: false, reason: 'limit', ticket: null, usage: usageLocal() });
           u.count += 1;
@@ -827,7 +854,7 @@
     // The caller reloads the page afterwards so no copy is left in memory. The cookie choice is not player data and is kept.
     deleteMyData: function () {
       memory = null;
-      try { localStorage.removeItem(STORE_KEY); localStorage.removeItem(PLAYS_KEY); localStorage.removeItem(MERGE_KEY); localStorage.removeItem(CACHE_KEY); LEGACY_KEYS.forEach(function (k) { localStorage.removeItem(k); }); } catch (e) { /* storage unavailable: nothing was saved */ }
+      try { localStorage.removeItem(STORE_KEY); localStorage.removeItem(PLAYS_KEY); localStorage.removeItem(MERGE_KEY); localStorage.removeItem(CACHE_KEY); localStorage.removeItem(KO_KEY); LEGACY_KEYS.forEach(function (k) { localStorage.removeItem(k); }); } catch (e) { /* storage unavailable: nothing was saved */ }
       return Promise.resolve({ local: true, server: false });
     },
 
@@ -898,11 +925,11 @@
 
     startRun: function (meta) {
       var key = runKey(meta);
-      return call('POST', 'player/play', { mode: meta.mode, variant: meta.variant || null, daily: !!meta.daily, runId: meta.runId, resume: !!meta.resume }).then(function (r) {
+      return call('POST', 'player/play', { mode: meta.mode, variant: meta.variant || null, daily: !!meta.daily, runId: meta.runId, resume: !!meta.resume, continent: meta.continent || null }).then(function (r) {
         remote._usage = r.usage;
         return { ok: true, ticket: r.ticket || null, usage: r.usage };
       }, function (e) {
-        if (e.code === 'locked' || e.code === 'limit') { remote._usage = (e.data && e.data.usage) || remote._usage; return { ok: false, reason: e.code, ticket: null, usage: remote._usage }; }
+        if (e.code === 'locked' || e.code === 'limit' || e.code === 'ko-daily') { remote._usage = (e.data && e.data.usage) || remote._usage; return { ok: false, reason: e.code, ticket: null, usage: remote._usage }; }
         if (e.code === 'offline') return { ok: !isLocked(key, false), reason: 'offline', ticket: null, usage: remote._usage || null };   // free modes still play, but nothing is saved or paid
         throw e;
       });

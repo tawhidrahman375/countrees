@@ -94,6 +94,17 @@
 </div>
 
 <!-- Border Quiz -->
+<!-- Country Knockout: the rounds are played on the map; setup and the final standing are the #ko page -->
+<div id="koHud" hidden>
+  <div class="hudleft"><div class="panel" id="koStat" role="status"></div><button id="koMenu" class="sm" aria-label="Leave this game">Menu</button></div>
+</div>
+<div class="dock panel hidden" id="koDock" role="region" aria-label="Country Knockout">
+  <div class="eyebrow" id="koRound"></div>
+  <p class="korule" id="koRule"></p>
+  <p class="qline" id="koNote"></p>
+  <div class="qrow"><button id="koGo" class="primary"></button></div>
+</div>
+
 <div class="dock panel hidden" id="borderUI">
   <div class="chips" id="bChips"></div>
   <div class="qrow">
@@ -137,6 +148,11 @@
       <section class="practice">
         <h2>Practice</h2>
         <p class="muted small">Pick any mode and play it on its own.</p>
+        <div class="grouphead"><span class="eyebrow">Eliminate</span><span class="colhead">Last game</span></div>
+        <ul class="modelist">
+          <li><button class="moderow" id="m-knockout"><span class="modeglyph"><svg viewBox="0 0 32 32" aria-hidden="true"><path class="g-land" d="M3 10l7-5 3 8-4 10-6-3z"/><path class="g-wrong" d="M13 13l-3-8 9-2 4 8-4 9z"/><path class="g-land" d="M23 11l6 3-1 9-7 5-4-4z"/><path class="g-ink" d="M14 10l6 6M20 10l-6 6"/></svg></span><span class="mtext"><span class="mt">Country Knockout <span class="tag-default" id="koTag"></span></span><span class="md" id="md-knockout"></span></span><span class="best none" id="best-knockout"></span><span class="playcue">Play<svg class="ic" aria-hidden="true"><use href="#i-go"/></svg></span></button></li>
+          <li><div class="moderow soon" role="group" aria-label="Lost Signal, coming soon"><span class="modeglyph"><svg viewBox="0 0 32 32" aria-hidden="true"><path class="g-ink" d="M5 21a15 15 0 0 1 22 0M10 16.5a8 8 0 0 1 12 0"/><circle class="g-accent" cx="16" cy="24" r="2.5"/></svg></span><span class="mtext"><span class="mt">Lost Signal <span class="tag-default">Coming soon</span></span></span><span class="best none"></span><span class="playcue"></span></div></li>
+        </ul>
         <div class="grouphead"><span class="eyebrow">Fly</span><span class="colhead">Personal best</span></div>
         <ul class="modelist" id="listFly">
           <li><button class="moderow" id="m-classic"><span class="modeglyph"><svg viewBox="0 0 32 32" aria-hidden="true"><path class="g-accent" d="M16 3l2 9 10 6v3l-10-3-1 7 4 3v2l-5-1-5 1v-2l4-3-1-7-10 3v-3l10-6z"/></svg></span><span class="mtext"><span class="mt">Classic <span class="tag-default">Default</span></span><span class="md">Five random countries. Scored on speed and how straight you fly.</span></span><span class="best none" id="best-classic"></span><span class="playcue">Play<svg class="ic" aria-hidden="true"><use href="#i-go"/></svg></span></button></li>
@@ -222,6 +238,16 @@
       <button id="shareBack" class="text"><svg class="ic" aria-hidden="true"><use href="#i-back"/></svg>Back to results</button>
       <div id="shareMsg" role="status" aria-live="polite"></div>
     </div>
+  </div>
+</div>
+
+<!-- Country Knockout: setup, and the final standing -->
+<div class="page hidden" id="ko" role="dialog" aria-modal="true" aria-labelledby="koTitle">
+  <div class="container">
+    <div class="topbar"><span class="wordmark">Countrees</span><button id="koClose" class="text"><svg class="ic" aria-hidden="true"><use href="#i-back"/></svg>Back home</button></div>
+    <div class="eyebrow" id="koKicker"></div>
+    <h1 class="pagetitle" id="koTitle"></h1>
+    <div id="koBody"></div>
   </div>
 </div>
 
@@ -342,6 +368,7 @@
 <script src="https://cdn.jsdelivr.net/npm/d3@7/dist/d3.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/topojson-client@3/dist/topojson-client.min.js"></script>
 <script src="data.js"></script>
+<script src="knockout.js"></script>
 <script src="site-config.js"></script>
 <script src="auth.js"></script>
 <script src="leaderboard.js"></script>

@@ -165,7 +165,7 @@ describe('free tier', () => {
     // the free modes (two accounts, so the 5 free plays a day are not used up): Corridor Chill is one of them
     for (const [mode, variant] of [['classic', null], ['capital', null], ['flag', null], ['shape', null], ['corridor', 'corridor-chill']]) assert.equal((await startRun('u1', { mode, variant })).r.status, 200, mode + variant);
     for (const [mode, variant] of [['border', null], ['rank', null]]) assert.equal((await startRun('u2', { mode, variant })).r.status, 200, mode);
-    assert.deepEqual(ECON.gating.lockedBoards.slice().sort(), ['all-chill', 'all-ranked', 'corridor-sd', 'mystery']);
+    assert.deepEqual(ECON.gating.lockedBoards.slice().sort(), ['all-chill', 'all-ranked', 'corridor-sd', 'knockout-open', 'mystery']);
     const keys = econ.MODES.filter(m => m !== 'all' && m !== 'corridor' && m !== 'daily').concat(econ.VARIANTS);
     assert.deepEqual(keys.filter(k => !econ.isLocked(k, false)).sort(), ['border', 'capital', 'classic', 'corridor-chill', 'flag', 'rank', 'shape']);
     assert.equal((await startRun('u1', { daily: true, mode: 'corridor' })).r.status, 200);
@@ -176,6 +176,50 @@ describe('free tier', () => {
   test('a locked run cannot be settled by a free account', async () => {
     const { res } = await playAndSettle('u1', { mode: 'classic' }, { mode: 'mystery', variant: null });
     assert.equal(res.status, 403); assert.equal(res.json.error, 'locked');
+  });
+});
+
+describe('Country Knockout: who may start one', () => {
+  const ko = (uid, variant, continent) => startRun(uid, { mode: 'knockout', variant, continent });
+  const today = () => econ.knockoutContinent(econ.utcDay(Date.now()));
+
+  test('the continent rotates daily through all four', () => {
+    const seen = new Set();
+    for (let d = 0; d < 4; d++) seen.add(econ.knockoutContinent(econ.shiftDay('2026-10-04', d)));
+    assert.deepEqual([...seen].sort(), ['Africa', 'Americas', 'Asia', 'Europe']);
+    assert.notEqual(econ.knockoutContinent('2026-10-04'), econ.knockoutContinent('2026-10-05'));
+  });
+
+  test('free: one game a day, on the continent of the day, and it does not use a play', async () => {
+    const other = ECON.knockout.continents.find(c => c !== today());
+    let r = await ko('u1', 'knockout-daily', other);
+    assert.equal(r.r.status, 403); assert.equal(r.r.json.error, 'locked');
+    assert.equal((await ko('u1', 'knockout-daily', today())).r.status, 200);
+    r = await ko('u1', 'knockout-daily', today());
+    assert.equal(r.r.status, 403); assert.equal(r.r.json.error, 'ko-daily');
+    assert.equal((await get('u1', 'me')).json.usage.used, 0);
+    for (let i = 0; i < ECON.gating.freePlaysPerDay; i++) assert.equal((await startRun('u1')).r.status, 200);   // the five normal plays are untouched
+    tick(13 * 3600 * 1000);                                          // past UTC midnight: a new day, a new continent
+    assert.equal((await ko('u1', 'knockout-daily', today())).r.status, 200);
+  });
+
+  test('every continent, replays and harder rules are for subscribers', async () => {
+    const r = await ko('u1', 'knockout-open', 'Europe');
+    assert.equal(r.r.status, 403); assert.equal(r.r.json.error, 'locked');
+    fake._players.get('u1');                                         // the row exists after the call above
+    fake._players.get('u1').subscriber = true;
+    for (const c of ECON.knockout.continents) for (let i = 0; i < 3; i++) assert.equal((await ko('u1', 'knockout-open', c)).r.status, 200, c);
+    assert.equal((await get('u1', 'me')).json.usage.used, null);
+  });
+
+  test('unknown variants are refused, and a Knockout run is never paid', async () => {
+    assert.equal((await ko('u1', 'knockout-weekly', 'Europe')).r.status, 400);
+    assert.equal((await ko('u1', null, 'Europe')).r.status, 400);
+    assert.equal(econ.runKindOk('knockout', 'knockout-daily'), true);
+    assert.equal(econ.runKindOk('classic', 'knockout-daily'), false);
+    const run = await ko('u1', 'knockout-daily', today());
+    const res = await post('u1', 'settle', { summary: H.summary({ runId: run.runId, ticket: run.ticket, mode: 'knockout', variant: 'knockout-daily' }) });
+    assert.equal(res.status >= 400, true);
   });
 });
 

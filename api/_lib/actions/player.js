@@ -33,6 +33,16 @@ const play = {
     if (!econ.runKindOk(daily ? 'daily' : body.mode, daily ? null : variant)) throw fail(400, 'bad_request', 'Unknown mode.');
     const key = daily ? 'daily' : (variant || body.mode), row = await players.getOrCreate(user.id), sub = players.hasAccess(row, now), day = econ.utcDay(now);
     if (econ.isLocked(key, sub)) throw fail(403, 'locked', 'This mode is for subscribers.', { key, usage: players.usageOf(row, sub ? 0 : await store.getPlays(user.id, day), now) });
+    if (key === 'knockout-daily' && !sub) {                     // free Knockout: the continent of the day, once a UTC day. The day is kept in the player record.
+      const usage = async () => players.usageOf(row, await store.getPlays(user.id, day), now);
+      if (body.continent !== econ.knockoutContinent(day)) throw fail(403, 'locked', 'Free Knockout is played on the continent of the day.', { key, usage: await usage() });
+      const r = await players.mutate(user.id, p => {
+        if (p.ko && p.ko.day === day) return { skipSave: true, played: true };
+        p.ko = { day };
+        return {};
+      });
+      if (r.played) throw fail(403, 'ko-daily', 'You have played the free Knockout for today.', { key, usage: await usage() });
+    }
     let used = 0;
     if (!sub && !resume && econ.countsAsPlay(key)) {
       const r = await store.consumePlay(user.id, day, ECON.gating.freePlaysPerDay);

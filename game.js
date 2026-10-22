@@ -21,13 +21,14 @@
     rank:    { title: 'Rankings done', rounds: 5,  label: 'RANK BY POPULATION' },
   };
   const MODE_NAMES = { classic: 'Classic', all: 'All Countries', capital: 'Capital Dash', corridor: 'Corridor',
-    mystery: 'Mystery Corridor', flag: 'Flag Finder', shape: 'Shape Guesser', border: 'Border Quiz', rank: 'Population Rank', daily: 'Daily run' };
+    mystery: 'Mystery Corridor', flag: 'Flag Finder', shape: 'Shape Guesser', border: 'Border Quiz', rank: 'Population Rank', daily: 'Daily run',
+    knockout: 'Country Knockout', 'knockout-daily': 'Country Knockout (daily)', 'knockout-open': 'Country Knockout (all continents)' };
   const FLY = new Set(['classic', 'all', 'capital', 'corridor', 'mystery']);      // you pilot the plane
   const isCorr = m => m === 'corridor' || m === 'mystery';                       // green target, red neighbours
   const canSprint = m => FLY.has(m) && (!isCorr(m) || m === 'corridor');         // Shift boost: every flying mode except Mystery Corridor
   const CLUE_TIMES = [8, 17, 26];                                                // seconds until each Mystery Corridor clue appears
   const CLUE_BONUS = [400, 300, 180, 60];                                        // score for reaching it with 0..3 clues showing
-  const FREECAM = new Set(['flag', 'border']);              // you pan the map yourself
+  const FREECAM = new Set(['flag', 'border', 'knockout']);  // you pan the map yourself
   const BACKDROP = new Set(['shape', 'rank']);              // dark panel over a drifting map
   const LIMITS = { border: 60, corridor: 30, mystery: 45 };              // seconds per round (fixed-clock modes). All Countries and Sudden Death set their own, see RUN_CONFIG
   const HELP = {
@@ -264,8 +265,8 @@
     else { $('coach').classList.remove('show'); coachT = 0; }
   }
   let chipTimer = 0;
-  function showChip(x, y, name, note) {
-    const c = $('clickChip'); c.innerHTML = ICON('cross') + esc(name) + `<small>${note}</small>`;
+  function showChip(x, y, name, note, ok) {
+    const c = $('clickChip'); c.innerHTML = ICON(ok ? 'check' : 'cross') + esc(name) + `<small>${note}</small>`; c.classList.toggle('ok', !!ok);
     c.style.left = Math.min(cw - 96, Math.max(96, x)) + 'px'; c.style.top = Math.max(160, y) + 'px';
     c.classList.add('show'); clearTimeout(chipTimer); chipTimer = setTimeout(hideChip, 1600);
   }
@@ -1227,6 +1228,7 @@
   }
 
   function onMapClick(sx, sy) {
+    if (ko && state === 'playing') return koTap(sx, sy);
     if (state !== 'playing' || mode !== 'flag') return;
     const f = featureAt(sx, sy);
     if (!f) return;
@@ -1889,6 +1891,7 @@
   }
 
   function showMenu() {
+    koReset();
     state = 'menu'; daily = null;
     hideUIs(); endDrag();
     document.body.classList.remove('freecam', 'limited');
@@ -2851,6 +2854,7 @@
   }
   // a "Subscribers" tag on every locked mode on the home screen
   function refreshLocks() {
+    koRefreshRow();
     const sub = isSubscriber();
     for (const r of MENU_ROWS) {
       const mt = $('m-' + r.id).querySelector('.mt'); let tag = mt.querySelector('.tag-locked');
@@ -2948,12 +2952,14 @@
     paywallOpener = document.activeElement;
     track('paywall_hit', { mode: key || null });
     const u = (g && g.usage) || USAGE, name = key ? keyName(key) : '';
-    $('pwTitle').textContent = reason === 'limit' ? "Today's free plays are used" : reason === 'locked' ? `${name} is for subscribers` : reason === 'offline' ? "You're offline" : 'Go unlimited';
-    $('pwLead').textContent = reason === 'offline' ? "Subscriber modes can't start without a connection." :
+    const koKey = key && key.indexOf('knockout') === 0;
+    $('pwTitle').textContent = reason === 'ko-daily' ? "Today's free Knockout is used" : koKey && reason === 'locked' ? 'Every continent is for subscribers' : reason === 'limit' ? "Today's free plays are used" : reason === 'locked' ? `${name} is for subscribers` : reason === 'offline' ? "You're offline" : 'Go unlimited';
+    $('pwLead').textContent = reason === 'offline' ? "Subscriber modes can't start without a connection." : (reason === 'ko-daily' || koKey) ?
+      'Free players get one Country Knockout a day, on the continent of the day. Subscribers play every continent with harder rules and no daily limit, and get the premium skins.' :
       `Free accounts and guests get ${GATE.freePlaysPerDay} plays a day, and the free modes. Subscribers play every mode with no daily limit, and get the premium skins.`;
     $('pwModes').textContent = `Subscriber modes: ${GATE.lockedBoards.map(keyName).join(', ')}.`;
     const box = $('pwUsage');
-    if (u && !u.subscriber && u.limit != null) {
+    if (u && !u.subscriber && u.limit != null && !koKey) {
       const at = new Date(u.resetsAt).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
       box.hidden = false;
       box.innerHTML = `<div class="eyebrow">Plays today</div><div><b>${u.used} of ${u.limit}</b></div><div class="small muted">Resets at ${esc(at)} your time, which is midnight UTC. ${u.source === 'device' ? 'Guest plays are counted on this device.' : 'Counted on your account.'}</div>`;
@@ -3075,6 +3081,363 @@
   rl.addEventListener('pointerup', endDrag);
   rl.addEventListener('pointercancel', endDrag);
 
+  // ============================================================
+  // COUNTRY KNOCKOUT. Pick a country in your head, then rules knock countries out until a few are left. Did yours make it?
+  // Not scored, paid or ranked: the economy (player.js) only decides who may start one. The rules engine is knockout.js (window.Knockout);
+  // the numbers behind the rules (rounds, limits, thresholds) are Knockout.CONFIG. KO_UI holds the numbers for the screens.
+  // ============================================================
+  const KO = window.Knockout, KC = KO.CONFIG;
+  const KO_UI = {
+    earthKm: 6371,                                   // radius, to turn the map's steradians into km2
+    revealStepMs: 45, revealMaxMs: 900,              // countries turn red one after another: this gap each, spread over at most this long
+    countMs: 600,                                    // the "still standing" counter counts down over this long
+    fit: 0.92,                                       // how much of the free area the continent fills
+    margin: { top: 96, topSmall: 132, bottom: 220, bottomSmall: 300, side: 24, sideSmall: 12 },   // clear space around the framed continent: HUD above, dock below
+    dimAlpha: 0.5,                                   // how far countries outside the continent fade into the sea
+    crossRadius: 6, crossWidth: 2.5,                 // the X on a knocked-out country, in screen px
+    maxZoomOut: 1.15,                                // how far past the framed view the player may zoom out
+    lockPauseMs: 500,                                // after locking in, the first "Knock them out" stays off for this long
+    autoPlayOutBy: 2,                                // a player knocked out in this round or earlier watches the rest play itself
+    auto: { startMs: 1400, ruleMs: 900, cutMs: 1300, endMs: 1200, revealMaxMs: 400 }   // that auto-play: pause after the knock-out, time a rule shows, time before the next, pause before the end screen
+  };
+  let ko = null;                                     // null when Knockout is not on screen
+  let koSel = { cont: null, tier: 'standard' };      // what the setup page has chosen
+  let koStarting = false, koCountRaf = 0;
+  const koCache = new Map();                         // continent -> facts
+
+  const koToday = () => Econ.knockoutContinent(Econ.utcDay(Date.now()));
+  const koRules = tier => KC.tiers[tier] || KC.tiers.standard;
+  const koLast = () => { try { return Econ.knockoutLast.get(); } catch (e) { return null; } };
+
+  // The largest landmass of a country, so France is not pulled toward French Guiana or Russia toward Chukotka.
+  function koMain(f) {
+    if (f.kc) return f.kc;
+    let g = f.geometry;
+    if (g.type === 'MultiPolygon') {
+      let best = null, ba = -1;
+      for (const c of g.coordinates) { const poly = { type: 'Polygon', coordinates: c }, a = d3.geoArea(poly); if (a > ba) { ba = a; best = poly; } }
+      g = best;
+    }
+    return (f.kc = { cen: geoPath.centroid({ type: 'Feature', geometry: g }) });
+  }
+
+  // one facts row per playable country of the continent, from the same catalog and map shapes the other modes use
+  function koFacts(cont) {
+    if (koCache.has(cont)) return koCache.get(cont);
+    const rows = [];
+    for (const ct of KC.continents[cont].cts) for (const code of (CATALOG.continents[ct] || [])) {
+      const f = CATALOG.byCode.get(code), d = dataRowOf(f);
+      rows.push({ code, f, name: d ? d.n : f.label, area: f.area * KO_UI.earthKm * KO_UI.earthKm, lat: 90 - koMain(f).cen[1] / K, pop: d && d.p > 0 ? d.p : 0 });
+    }
+    koCache.set(cont, rows);
+    return rows;
+  }
+  const koSize = cont => KC.continents[cont].cts.reduce((n, ct) => n + (CATALOG.continents[ct] || []).length, 0);
+  const koKm2 = n => Math.round(n).toLocaleString('en-US') + ' km²';
+
+  // the number behind a country, shown when a numeric rule knocks it out
+  function koValue(rule, row) {
+    if (rule.key === 'area') return ` (${koKm2(row.area)})`;
+    if (rule.key === 'pop') return ` (${fmtPop(row.pop)})`;
+    if (rule.key === 'lat') return ` (${Math.abs(row.lat).toFixed(1)}°${row.lat < 0 ? 'S' : 'N'})`;
+    return '';
+  }
+
+  // ----- the home row -----
+  function koRefreshRow() {
+    const last = koLast(), best = $('best-knockout'), tag = $('koTag');
+    $('md-knockout').textContent = `Pick a country on the map. ${koRules('standard').rounds} rules knock countries out, one at a time. Is yours still standing?`;
+    tag.hidden = isSubscriber(); tag.textContent = '1 free a day';
+    if (last) { best.textContent = last.survived ? 'Survived' : 'Knocked out'; best.classList.remove('none'); }
+    else { best.innerHTML = '<span aria-hidden="true">–</span><span class="sr">Not played yet</span>'; best.classList.add('none'); }
+  }
+
+  // ----- the setup page -----
+  const koPageIsOpen = () => !$('ko').classList.contains('hidden');
+  function koOpenSetup() {
+    if (!CATALOG.byCode.size) return;
+    koReset();
+    const sub = isSubscriber();
+    if (!koSel.cont || (!sub && koSel.cont !== koToday())) koSel.cont = koToday();
+    if (!sub) koSel.tier = 'standard';
+    $('menu').classList.add('hidden');
+    state = 'menu';
+    koRenderSetup();
+    $('ko').classList.remove('hidden');
+    $('ko').scrollTop = 0;
+    $('koStart').focus();
+  }
+  function koRenderSetup() {
+    const sub = isSubscriber(), today = koToday(), T = koRules(koSel.tier);
+    $('koKicker').textContent = 'Country Knockout';
+    $('koTitle').textContent = 'Pick a country. Lock it in.';
+    const conts = KC.order.map(c => {
+      const open = sub || c === today;
+      const meta = open ? `${koSize(c)} countries${sub ? '' : ' · free today'}` : ICON('lock') + 'Subscribers';
+      return `<button type="button" class="kobtn${open ? '' : ' locked'}" data-cont="${c}" aria-pressed="${c === koSel.cont}"><span>${c}</span><small>${meta}</small></button>`;
+    }).join('');
+    const tiers = [['standard', 'Standard', `${koRules('standard').rounds} rules`], ['hard', 'Harder rules', sub ? `${koRules('hard').rounds} rules, latitude, finer cuts` : null]].map(([id, name, meta]) =>
+      `<button type="button" class="kobtn${meta ? '' : ' locked'}" data-tier="${id}" aria-pressed="${id === koSel.tier}"><span>${name}</span><small>${meta || ICON('lock') + 'Subscribers'}</small></button>`).join('');
+    const resetAt = new Date(Econ.nextUtcMidnight(Date.now())).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+    $('koBody').innerHTML = `
+      <p class="lead">Choose a continent, then pick one country on its map and lock it in. ${T.rounds} rules knock countries out, one round at a time. Whatever is still standing at the end is on the list.</p>
+      <div class="kofield"><div class="eyebrow" id="koContLabel">Continent</div><div class="kopick" id="koConts" role="group" aria-labelledby="koContLabel">${conts}</div></div>
+      <div class="kofield"><div class="eyebrow" id="koTierLabel">Rules</div><div class="kopick" id="koTiers" role="group" aria-labelledby="koTierLabel">${tiers}</div></div>
+      <div class="btns koaction"><button type="button" id="koStart" class="primary big">Lock in my country</button></div>
+      <p class="small muted kofield" id="koAccess">${sub ? 'Subscriber: every continent, harder rules, and as many games as you like.'
+        : `Free: one game a day, on the continent of the day (${today} today, the next one at ${esc(resetAt)} your time). Subscribers play every continent, harder rules and unlimited games.`}</p>
+      ${sub ? '' : '<div class="btns koperks"><button type="button" id="koPerks" class="text">See subscriber perks</button></div>'}`;
+    $('koConts').onclick = e => {
+      const b = e.target.closest('[data-cont]'); if (!b) return;
+      if (!sub && b.dataset.cont !== today) return showPaywall('locked', null, 'knockout-open');
+      koSel.cont = b.dataset.cont; koRenderSetup(); $('koConts').querySelector('[aria-pressed="true"]').focus();
+    };
+    $('koTiers').onclick = e => {
+      const b = e.target.closest('[data-tier]'); if (!b) return;
+      if (!sub && b.dataset.tier !== 'standard') return showPaywall('locked', null, 'knockout-open');
+      koSel.tier = b.dataset.tier; koRenderSetup(); $('koTiers').querySelector('[aria-pressed="true"]').focus();
+    };
+    $('koStart').onclick = koRequestStart;
+    if ($('koPerks')) $('koPerks').onclick = () => showPaywall('upgrade');
+  }
+
+  // A game only starts once PlayerBackend.startRun says yes (free: today's continent, once a UTC day; subscribers: anything).
+  function koRequestStart() {
+    if (koStarting) return;
+    const sub = isSubscriber(), cont = koSel.cont, tier = sub ? koSel.tier : 'standard', vk = sub ? 'knockout-open' : 'knockout-daily', btn = $('koStart');
+    if (!sub && cont !== koToday()) return showPaywall('locked', null, 'knockout-open');
+    koStarting = true; setBusy(btn, true);
+    PB.startRun({ mode: 'knockout', variant: vk, daily: false, runId: newRunId(), continent: cont })
+      .then(g => {
+        koStarting = false; setBusy(btn, false);
+        if (!g.ok) return showPaywall(g.reason, g, g.reason === 'ko-daily' ? 'knockout-daily' : vk);
+        koBegin(cont, tier, vk);
+        refreshUsage();
+      })
+      .catch(e => { koStarting = false; setBusy(btn, false); console.error(e); setMapStatus("Couldn't start a game. Check your connection and try again.", true); });
+  }
+
+  // ----- playing -----
+  function koBegin(cont, tier, vk) {
+    const facts = koFacts(cont);
+    let set;
+    try { set = KO.build(facts, tier); } catch (e) { console.error(e); showMenu(); setMapStatus("Couldn't build a Knockout game. Reload the page to try again.", true); return; }
+    const inGame = new Set(facts.map(r => r.f)), dim = new Path2D();
+    for (const f of countries) if (!inGame.has(f)) dim.addPath(f.path);
+    ko = { phase: 'pick', cont, tier, vk, set, facts, byCode: new Map(facts.map(r => [r.code, r])), round: 0, standing: facts.length, outIn: new Map(), dim, timers: [], answered: false, vis: 0, pick: null, hover: null, auto: false };
+    mode = 'knockout'; daily = null; variant = null; rs = null;
+    completed = new Map(); missedMap = new Map(); wrongFlash.clear(); hiF = null; ringHint = null;
+    state = 'playing';
+    track('game_started', { mode: vk, continent: cont });
+    document.body.classList.add('freecam');
+    $('ko').classList.add('hidden'); $('menu').classList.add('hidden'); $('end').classList.add('hidden'); $('hud').hidden = true;
+    $('koHud').hidden = false;
+    koFrame(true);
+    koShow();
+  }
+
+  // frame the continent in the free area between the HUD and the dock
+  function koView() {
+    const v = KC.continents[ko.cont].view, M = KO_UI.margin, small = cw < 700;
+    const x0 = (v.lon[0] + 180) * K, x1 = (v.lon[1] + 180) * K, y0 = (90 - v.lat[1]) * K, y1 = (90 - v.lat[0]) * K;
+    const bw = x1 - x0, bh = y1 - y0, topM = small ? M.topSmall : M.top, botM = small ? M.bottomSmall : M.bottom, sideM = small ? M.sideSmall : M.side;
+    const freeW = Math.max(120, cw - sideM * 2), freeH = Math.max(120, ch - topM - botM);
+    const fitScale = Math.min(freeW / bw, freeH / bh) * KO_UI.fit;
+    return { vis: Math.max(ch, cw * 9 / 16) / fitScale, x: (x0 + x1) / 2, y: (y0 + y1) / 2 + (ch / 2 - (topM + freeH / 2)) / fitScale };
+  }
+  function koFrame(jump) {
+    if (!ko) return;
+    const g = koView();
+    ko.vis = visHT = g.vis;
+    if (jump) { visH = g.vis; cam.x = g.x; cam.y = g.y; camGoal = null; }
+    else camGoal = { x: g.x, y: g.y, t: 1.2 };
+  }
+  addEventListener('resize', () => { if (ko && state === 'playing') koFrame(true); });
+  const koMaxVis = () => Math.max(1000, ko ? ko.vis * KO_UI.maxZoomOut : 0);
+
+  // the dock and the counter for the current phase
+  function koShow() {
+    const n = ko.set.rounds.length, P = ko.phase, go = $('koGo');
+    $('koDock').classList.remove('hidden');
+    if (P === 'pick') {
+      const p = ko.pick;
+      $('koRound').textContent = `${n} rules coming`;
+      $('koRule').textContent = p ? `Your pick: ${p.name}` : 'Choose your country.';
+      $('koNote').textContent = p ? 'Tap another country to change it. Locking in is final.' : 'Tap a country to pick it. You can change it until you lock it in. Drag to move, scroll to zoom.';
+      go.textContent = p ? `Lock in ${p.name}` : 'Pick a country first';
+    } else if (P === 'rule') {
+      const r = ko.set.rounds[ko.round];
+      $('koRound').textContent = `Round ${ko.round + 1} of ${n}`;
+      $('koRule').textContent = r.text;
+      $('koNote').textContent = r.note;
+      go.textContent = ko.auto ? 'Skip to the end' : 'Knock them out';
+    } else {
+      const r = ko.set.rounds[ko.round - 1];
+      $('koRound').textContent = `Round ${ko.round} of ${n}`;
+      $('koRule').textContent = r.text;
+      $('koNote').textContent = ko.auto ? `${ko.pick.name} is out. Watching the rest.` : `${plural(r.out.length, 'country', 'countries')} knocked out.`;
+      go.textContent = ko.auto ? 'Skip to the end' : ko.round >= n ? 'Show who is left' : 'Next rule';
+    }
+    go.disabled = P === 'pick' && !ko.pick;
+    document.body.classList.toggle('kopick', P === 'pick');
+    koStat(ko.standing);
+    if (!go.disabled && !ko.auto) go.focus();
+  }
+  function koStat(shown, tick) {
+    const n = ko.set.rounds.length, rd = ko.phase === 'pick' ? 'Get ready' : `Round <span class="num">${ko.phase === 'rule' ? ko.round + 1 : ko.round}/${n}</span>`;
+    $('koStat').innerHTML = `<span>${rd}</span><span class="chip${tick ? ' tick' : ''}"><span class="num" id="koLeft">${shown}</span> still standing</span>`;
+  }
+
+  function koAdvance() {
+    if (!ko || ko.phase === 'final') return;
+    hideChip();
+    if (ko.auto) return koSkip();
+    if (ko.phase === 'pick') {
+      if (!ko.pick) return;
+      ko.phase = 'rule'; ko.hover = null; koShow();
+      const go = $('koGo'); go.disabled = true;                // a deliberate beat: no clicking straight through the lock-in
+      ko.timers.push(setTimeout(() => { go.disabled = false; if (ko && ko.phase === 'rule') go.focus(); }, KO_UI.lockPauseMs));
+      return;
+    }
+    if (ko.phase === 'rule') return koCut();
+    if (ko.round >= ko.set.rounds.length) return koFinal();
+    ko.phase = 'rule'; koShow();
+  }
+
+  // apply the rule: the countries turn red one after another, the counter counts down
+  function koCut(fast) {
+    const r = ko.set.rounds[ko.round], from = ko.standing;
+    ko.phase = 'cut'; ko.round += 1; ko.standing = from - r.out.length;
+    if (!ko.auto && r.out.indexOf(ko.pick.code) >= 0 && ko.round <= KO_UI.autoPlayOutBy) {      // out early: no sitting through dead rounds
+      ko.auto = true;
+      ko.timers.push(setTimeout(koAutoStep, KO_UI.auto.startMs));
+    }
+    const step = prefersReduced() ? 0 : Math.min(KO_UI.revealStepMs, (fast ? KO_UI.auto.revealMaxMs : KO_UI.revealMaxMs) / Math.max(1, r.out.length));
+    r.out.forEach((code, i) => {
+      ko.outIn.set(code, ko.round - 1);
+      const f = ko.byCode.get(code).f;
+      if (!step) return missedMap.set(f, 0);
+      ko.timers.push(setTimeout(() => missedMap.set(f, 0), i * step));
+    });
+    koShow();
+    koStat(from, true);
+    const el = $('koLeft'), to = ko.standing, t0 = performance.now();
+    cancelAnimationFrame(koCountRaf);
+    if (prefersReduced()) { el.textContent = to; return; }
+    const tick = now => {
+      const k = Math.min(1, (now - t0) / KO_UI.countMs), cur = $('koLeft');
+      if (!cur || !ko) return;
+      cur.textContent = Math.round(from + (to - from) * (1 - Math.pow(1 - k, 3)));
+      if (k < 1) koCountRaf = requestAnimationFrame(tick);
+    };
+    koCountRaf = requestAnimationFrame(tick);
+  }
+
+  // the rest of the rounds play themselves, at speed, once the player's country is out
+  function koAutoStep() {
+    if (!ko || !ko.auto || ko.phase === 'final') return;
+    const A = KO_UI.auto, later = (fn, ms) => ko.timers.push(setTimeout(fn, ms));
+    if (ko.round >= ko.set.rounds.length) return later(koFinal, A.endMs);
+    ko.phase = 'rule'; koShow();
+    later(() => { if (!ko || !ko.auto) return; koCut(true); later(koAutoStep, A.cutMs); }, A.ruleMs);
+  }
+  function koSkip() {
+    ko.timers.forEach(clearTimeout); ko.timers = [];
+    while (ko.round < ko.set.rounds.length) ko.set.rounds[ko.round++].out.forEach(code => ko.outIn.set(code, ko.round - 1));
+    for (const code of ko.outIn.keys()) missedMap.set(ko.byCode.get(code).f, 1);
+    ko.standing = ko.facts.length - ko.outIn.size;
+    koFinal();
+  }
+
+  // hover: a country in play fills before it is picked
+  let koHoverRaf = 0, koHoverAt = null;
+  canvas.addEventListener('pointermove', e => {
+    if (!ko || ko.phase !== 'pick' || e.pointerType === 'touch') return;
+    koHoverAt = [e.clientX, e.clientY];
+    if (koHoverRaf) return;
+    koHoverRaf = requestAnimationFrame(() => {
+      koHoverRaf = 0;
+      if (!ko || ko.phase !== 'pick') return;
+      const f = featureAt(koHoverAt[0], koHoverAt[1]);
+      ko.hover = f && ko.byCode.has(codeOf(f)) ? f : null;
+    });
+  });
+  canvas.addEventListener('pointerleave', () => { if (ko) ko.hover = null; });
+
+  // tap a country. Before the lock-in it picks it; after, it says whether it is still in.
+  function koTap(sx, sy) {
+    const f = featureAt(sx, sy);
+    if (!f) return hideChip();
+    const row = ko.byCode.get(codeOf(f)), name = f.d ? f.d.n : f.label;
+    if (!row) return showChip(sx, sy, name, 'Not in this game', false);
+    if (ko.phase === 'pick') { hideChip(); if (ko.pick !== row) { ko.pick = row; koShow(); } return; }
+    if (ko.outIn.has(row.code)) { const i = ko.outIn.get(row.code), r = ko.set.rounds[i]; return showChip(sx, sy, name, esc(`Out in round ${i + 1}: ${r.tag}${koValue(r, row)}`), false); }
+    showChip(sx, sy, name, 'Still standing', true);
+  }
+
+  // ----- the final standing -----
+  function koFinal() {
+    ko.phase = 'final'; state = 'done';
+    $('koDock').classList.add('hidden'); $('koHud').hidden = true;
+    const left = ko.facts.filter(r => !ko.outIn.has(r.code)).sort((a, b) => a.name.localeCompare(b.name));
+    ko.left = left;
+    $('koKicker').textContent = `Country Knockout · ${ko.cont}`;
+    $('koTitle').textContent = `${plural(left.length, 'country', 'countries')} still standing`;
+    const rows = left.map(r => {
+      const d = dataRowOf(r.f);
+      return `<li>${d ? `<img class="koflag" src="${flagUrl(d, 40)}" srcset="${flagUrl(d, 80)} 2x" alt="" width="40" height="28">` : ''}<span class="nm">${esc(r.name)}<small>${esc(fmtPop(r.pop))} · ${koKm2(r.area)}</small></span></li>`;
+    }).join('');
+    $('koBody').innerHTML = `
+      <ul class="runlist" aria-label="Countries still standing">${rows}</ul>
+      <section class="panel kopanel" id="koAsk"></section>
+      <div id="koAfter"></div>`;
+    $('ko').classList.remove('hidden'); $('ko').scrollTop = 0;
+    koAnswer(!ko.outIn.has(ko.pick.code));                    // the game knows which country was picked, so "Did you make it?" is answered for the player
+  }
+
+  function koAnswer(survived) {
+    if (!ko || ko.answered) return;
+    ko.answered = true;
+    Econ.knockoutLast.set({ survived, cont: ko.cont, tier: ko.tier, left: ko.left.length, at: Date.now() });
+    track('knockout_answered', { survived, continent: ko.cont, tier: ko.tier, left: ko.left.length });
+    const sub = isSubscriber(), n = ko.set.rounds.length;
+    const recap = ko.set.rounds.map((r, i) => `<li><span class="n">${i + 1}</span><span class="nm">${esc(r.text.replace(/ is out\.$/, ''))}</span><span class="kocut">−${r.out.length}</span></li>`).join('');
+    const mine = ko.pick, out = ko.outIn.get(mine.code);
+    $('koAsk').innerHTML = `<div class="eyebrow">Did you make it?</div><h2>${survived ? `Yes. ${esc(mine.name)} is still standing.` : `No. ${esc(mine.name)} went out in round ${out + 1}.`}</h2>
+      <p class="small muted">${survived ? `It outlasted ${plural(n, 'rule', 'rules')}.` : esc(ko.set.rounds[out].text)}</p>`;
+    const next = Econ.knockoutContinent(Econ.shiftDay(Econ.utcDay(Date.now()), 1));
+    $('koAfter').innerHTML = `
+      <div class="eyebrow kosub">The rules</div>
+      <ul class="lineup kolist">${recap}</ul>
+      <p class="small muted kosub">${sub ? 'Subscriber: play again on any continent.' : `That was today's free game. ${next} is next, after midnight UTC. Subscribers play any continent, harder rules and unlimited games.`}</p>
+      <div class="btns">
+        ${sub ? '<button type="button" id="koAgain" class="primary">Play again</button>' : '<button type="button" id="koPerks2" class="primary">See subscriber perks</button>'}
+        <button type="button" id="koCopy">${ICON('copy')}<span>Copy result</span></button>
+        <button type="button" id="koHome" class="text">Back home</button>
+      </div><div class="savemsg" id="koMsg" role="status" aria-live="polite"></div>`;
+    if ($('koAgain')) $('koAgain').onclick = () => koOpenSetup();
+    if ($('koPerks2')) $('koPerks2').onclick = () => showPaywall('upgrade');
+    $('koHome').onclick = () => showMenu();
+    $('koCopy').onclick = async () => {
+      const txt = `Country Knockout, ${ko.cont}: ${plural(n, 'rule', 'rules')}, ${plural(ko.left.length, 'country', 'countries')} left. ${survived ? 'My country made it.' : 'My country was knocked out.'} ${shareUrl()}`.trim();
+      setStatus($('koMsg'), (await copyText(txt)) ? 'Copied.' : "Couldn't copy. Try again.", false);
+    };
+    ($('koAgain') || $('koPerks2')).focus({ preventScroll: true });
+  }
+
+  // leaving (Back home, the Menu button, Esc): drop everything Knockout put on screen
+  function koReset() {
+    if (ko) ko.timers.forEach(clearTimeout);
+    cancelAnimationFrame(koCountRaf);
+    ko = null; koStarting = false;
+    document.body.classList.remove('kopick');
+    $('ko').classList.add('hidden'); $('koDock').classList.add('hidden'); $('koHud').hidden = true;
+  }
+  $('koGo').onclick = koAdvance;
+  $('koMenu').onclick = openLeave;
+  $('koClose').onclick = () => showMenu();
+  $('m-knockout').onclick = koOpenSetup;
+
   mountBars();
   showMenu();
   refreshAccountUi();
@@ -3104,6 +3467,7 @@
     if (k === 'Escape' && profileIsOpen()) { closeProfile(); return; }
     if (k === 'Escape' && lbIsOpen()) { closeLB(); return; }
     if (k === 'Escape' && dailyIsOpen()) { closeDaily(); return; }
+    if (k === 'Escape' && koPageIsOpen()) { showMenu(); return; }
     if (k === 'Escape' && state !== 'menu') { if (state === 'done') showMenu(); else openLeave(); return; }
     if (leaveIsOpen()) return;                                 // the leave dialog is up: no game keys
     if (shareIsOpen() || lbIsOpen() || dailyIsOpen() || profileIsOpen() || shopIsOpen() || paywallIsOpen()) return;  // a full-screen page is up: no game keys
@@ -3112,16 +3476,16 @@
     if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(k)) e.preventDefault();
     keys.add(k);
     if (e.key === '?') showHelp(true);
-    if (k === 'KeyH') useHint();
+    if (k === 'KeyH' && !ko) useHint();
     if ((k === 'Space' || k === 'Enter') && state === 'success') nextTimer = 0;
-    if (k === 'KeyK') giveUp();
-    if ((k === 'Space' || k === 'Enter') && state === 'done' && !daily) newGame();
+    if (k === 'KeyK' && !ko) giveUp();
+    if ((k === 'Space' || k === 'Enter') && state === 'done' && !daily && !ko) newGame();
   });
   addEventListener('keyup', e => keys.delete(e.code));
   addEventListener('blur', () => keys.clear());
   addEventListener('wheel', e => {
     if (e.target !== canvas && !FLY.has(mode)) return;
-    visHT = Math.min(1000, Math.max(220, visHT * Math.exp(e.deltaY * 0.001)));
+    visHT = Math.min(ko ? koMaxVis() : 1000, Math.max(220, visHT * Math.exp(e.deltaY * 0.001)));
   }, { passive: true });
 
   // drag to pan + click to pick (map modes)
@@ -3557,9 +3921,14 @@
       ctx.save();
       ctx.translate(ox, 0);
       ctx.fillStyle = C.land; ctx.fill(landPath);
+      if (ko && ko.dim) { ctx.globalAlpha = KO_UI.dimAlpha; ctx.fillStyle = C.ocean; ctx.fill(ko.dim); ctx.globalAlpha = 1; }      // Knockout: countries outside the continent sink into the sea
       ctx.strokeStyle = rgba('ink', .25); ctx.lineWidth = 0.9 / s; ctx.lineJoin = 'round';
       ctx.stroke(bordersPath);
       if (hiF) stateFill(hiF, C.accent, 1);               // target = amber
+      if (ko && ko.phase === 'pick') {                   // Knockout: hover previews, the pick is solid amber
+        if (ko.hover && !(ko.pick && ko.pick.f === ko.hover)) stateFill(ko.hover, C.accent, 0.5);
+        if (ko.pick) stateFill(ko.pick.f, C.accent, 1);
+      }
       if (cor && cor.sd) sdZones(cor.sd);
       else if (cor && zoneGrow() > 0) {                    // Chill, sprinting: a pulsing band around each red country
         ctx.lineJoin = 'round'; ctx.globalAlpha = 1; ctx.strokeStyle = rgba('wrong-fill', .3 + .25 * pulse); ctx.lineWidth = zoneGrow() * 2;
@@ -3571,6 +3940,18 @@
       for (const [fe, v] of missedMap) { if (mode === 'all') mutedFill(fe, v); else stateFill(fe, C.wrongFill, v); }
       for (const [fe, v] of wrongFlash) stateFill(fe, C.wrongFill, Math.min(1, v * 1.4));
       ctx.globalAlpha = 1;
+      if (ko && missedMap.size) {                          // Knockout: an X on every knocked-out country, so the red is never the only signal
+        const r = KO_UI.crossRadius / s;
+        ctx.strokeStyle = C.ink; ctx.lineWidth = KO_UI.crossWidth / s; ctx.lineCap = 'round'; ctx.beginPath();
+        for (const [fe, v] of missedMap) if (v > 0.6) { const c = koMain(fe).cen; ctx.moveTo(c[0] - r, c[1] - r); ctx.lineTo(c[0] + r, c[1] + r); ctx.moveTo(c[0] + r, c[1] - r); ctx.lineTo(c[0] - r, c[1] + r); }
+        ctx.stroke();
+      }
+      if (ko && ko.pick && ko.phase !== 'pick') {          // Knockout: your country keeps an amber outline, standing or out
+        const pf = ko.pick.f, pc = koMain(pf).cen;
+        ctx.lineJoin = 'round'; ctx.strokeStyle = C.accent; ctx.lineWidth = 6 / s; ctx.stroke(pf.path);
+        ctx.strokeStyle = C.ink; ctx.lineWidth = 2 / s; ctx.stroke(pf.path);
+        if (pf.area < 1e-4) { ctx.strokeStyle = C.accent; ctx.lineWidth = 4 / s; ctx.beginPath(); ctx.arc(pc[0], pc[1], 13 / s, 0, 7); ctx.stroke(); }
+      }
       if (cor && hint && mode === 'corridor' && state === 'playing' && !cor.sd) {     // hint: show the safe gap (Sudden Death only points at the target)
         ctx.globalAlpha = 0.45 + 0.2 * pulse; ctx.fillStyle = C.accent; ctx.fill(cor.gap.path);
         ctx.globalAlpha = 1; ctx.setLineDash([14 / s, 9 / s]); ctx.lineWidth = 3 / s; ctx.strokeStyle = C.ink;
@@ -3668,7 +4049,7 @@
   function openLeave() {
     if (state !== 'playing' && state !== 'success') return;
     if (persists()) return openPause();                          // All Countries has a real pause menu, and the run is kept
-    $('leaveText').textContent = daily
+    $('leaveText').textContent = ko ? 'Leave this game? It ends here, and a free game stays used for today.' : daily
       ? `You're on round ${daily.idx + 1} of ${daily.modes.length}. If you leave, this run isn't saved and your score so far is lost.`
       : `Your ${variant ? variant.name + ' (' + variant.tag + ')' : MODE_NAMES[mode]} score so far (${isSD() ? plural(rs.progress, 'round', 'rounds') + ' survived' : score.toLocaleString() + ' pts'}) is lost if you leave.`;
     setPaused(true);
