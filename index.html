@@ -3,7 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://cdn.tailwindcss.com https://code.jquery.com https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2/dist/umd/supabase.js; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' https://flagcdn.com data:; connect-src 'self' https://api.stripe.com https://jqlotapclvxyupmivjmz.supabase.co https://eu.i.posthog.com https://cdn.jsdelivr.net">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+<meta name="theme-color" content="#F4EEDF">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Countrees">
+<meta name="format-detection" content="telephone=no">
 <title>Countrees: Geography Games</title>
 <!-- PostHog JS, pinned to one exact version and checked against an SRI hash. Loading it sends nothing: analytics.js calls posthog.init() only after the player accepts the consent banner.
      To upgrade: change the version, recompute the hash (sha256, base64) of that exact file, and keep it on cdn.jsdelivr.net, which the CSP already allows. -->
@@ -20,9 +26,9 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700&family=Figtree:wght@400;600;700&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="tokens.css">
-<link rel="stylesheet" href="site.css">
-<link rel="stylesheet" href="game.css">
+<link rel="stylesheet" href="tokens.css?v=34afcdfa">
+<link rel="stylesheet" href="site.css?v=223e9b4b">
+<link rel="stylesheet" href="game.css?v=368afbde">
 </head>
 <body>
 <svg class="sprite" aria-hidden="true" focusable="false">
@@ -72,9 +78,14 @@
 <canvas id="mini" width="440" height="220" hidden></canvas>
 <button id="miniToggle" class="sm" aria-pressed="true">Show minimap</button>
 <div id="help" class="panel"></div>
+<div id="zoombar">
+  <button id="zoomIn" aria-label="Zoom in"><svg class="ic" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+  <button id="zoomOut" aria-label="Zoom out"><svg class="ic" aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+</div>
 <div id="touchbar">
   <button id="touchBoost" class="primary">Boost</button>
   <button id="touchHint">Hint</button>
+  <button id="touchGiveUp">Give up</button>
 </div>
 
 <!-- Shape Guesser -->
@@ -176,7 +187,8 @@
         <ul class="modelist">
           <li><button class="moderow" id="m-rank"><span class="modeglyph"><svg viewBox="0 0 32 32" aria-hidden="true"><rect class="g-land" x="4" y="4" width="24" height="7" rx="2"/><rect class="g-accent" x="4" y="13" width="24" height="7" rx="2"/><rect class="g-land" x="4" y="22" width="24" height="7" rx="2"/></svg></span><span class="mtext"><span class="mt">Population Rank</span><span class="md">Five countries. Drag them into order, most populous to least. Scored on accuracy.</span></span><span class="best none" id="best-rank"></span><span class="playcue">Play<svg class="ic" aria-hidden="true"><use href="#i-go"/></svg></span></button></li>
         </ul>
-        <p class="keys">Fly: <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or arrows, <kbd>Shift</kbd> boosts, scroll zooms, <kbd>H</kbd> hints, <kbd>Esc</kbd> opens the menu. On a phone, touch and hold to steer.</p>
+        <p class="keys kb-only">Fly: <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or arrows, <kbd>Shift</kbd> boosts, scroll zooms, <kbd>H</kbd> hints, <kbd>Esc</kbd> opens the menu. On a phone, touch and hold to steer.</p>
+        <p class="keys touch-only">On a phone: drag anywhere to steer the plane (push further to go faster), hold Boost to sprint or double-tap it to keep it on, pinch or use + and − to zoom, drag to pan the map. Hint and Menu are on screen.</p>
       </section>
       <footer id="siteFooter"></footer>
     </div>
@@ -367,14 +379,14 @@
 
 <script src="https://cdn.jsdelivr.net/npm/d3@7/dist/d3.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/topojson-client@3/dist/topojson-client.min.js"></script>
-<script src="data.js"></script>
-<script src="knockout.js"></script>
-<script src="site-config.js"></script>
-<script src="auth.js"></script>
-<script src="leaderboard.js"></script>
-<script src="player.js"></script>
-<script src="site.js"></script>
-<script src="analytics.js"></script>
-<script src="game.js"></script>
+<script src="data.js?v=6cdd3f0a"></script>
+<script src="knockout.js?v=1c092088"></script>
+<script src="site-config.js?v=2325a51b"></script>
+<script src="auth.js?v=371f2c37"></script>
+<script src="leaderboard.js?v=a5b71058"></script>
+<script src="player.js?v=3f264c35"></script>
+<script src="site.js?v=a929e1f9"></script>
+<script src="analytics.js?v=d4a117e7"></script>
+<script src="game.js?v=eb7f6e2f"></script>
 </body>
 </html>

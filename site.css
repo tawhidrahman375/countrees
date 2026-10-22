@@ -14,7 +14,7 @@
 .todo { background: var(--accent); color: var(--on-accent); padding: 0 var(--sp-1); border-radius: var(--r-sm); font-weight: 700; }
 
 /* ---- consent banner. On the home screen only: it is hidden whenever a game, results or any other screen has taken over ---- */
-.consent { position: fixed; left: var(--sp-4); right: var(--sp-4); bottom: var(--sp-4); z-index: 7; max-width: 760px; margin: 0 auto; background: var(--paper-100); color: var(--ink);
+.consent { position: fixed; left: calc(var(--sp-4) + env(safe-area-inset-left, 0px)); right: calc(var(--sp-4) + env(safe-area-inset-right, 0px)); bottom: calc(var(--sp-4) + env(safe-area-inset-bottom, 0px)); z-index: 7; max-width: 760px; margin: 0 auto; background: var(--paper-100); color: var(--ink);
   border: 1px solid var(--ink); border-radius: var(--r-md); box-shadow: var(--elev); font-family: var(--font-body); font-size: var(--fs-14); line-height: var(--lh-body); }
 .consent[hidden] { display: none; }
 #menu.hidden ~ .consent { display: none; }
@@ -26,10 +26,10 @@
 .consent .slink { min-height: 0; font-size: inherit; }
 .consent-btns { display: flex; gap: var(--sp-2); flex: none; }
 @media (max-width: 640px) {
-  .consent { left: var(--sp-2); right: var(--sp-2); bottom: var(--sp-2); }
+  .consent { left: calc(var(--sp-2) + env(safe-area-inset-left, 0px)); right: calc(var(--sp-2) + env(safe-area-inset-right, 0px)); bottom: calc(var(--sp-2) + env(safe-area-inset-bottom, 0px)); max-height: 60dvh; overflow-y: auto; }
   .consent-in { flex-direction: column; align-items: stretch; gap: var(--sp-3); padding: var(--sp-3); }
-  .consent-btns { flex-direction: column; }
-  .consent-btns .sbtn { width: 100%; }
+  .consent-btns { flex-direction: row; }
+  .consent-btns .sbtn { flex: 1 1 0; width: auto; padding: var(--sp-2); font-size: var(--fs-14); }
 }
 
 /* ---- footer ---- */
@@ -55,7 +55,7 @@
 /* ---- static legal pages ---- */
 body.legal { margin: 0; background: var(--paper-200); color: var(--ink); font-family: var(--font-body); font-size: var(--fs-16); line-height: var(--lh-body); }
 body.legal * { box-sizing: border-box; }
-.lp { max-width: 720px; margin: 0 auto; padding: var(--sp-5) var(--sp-5) var(--sp-8); }
+.lp { max-width: 720px; margin: 0 auto; padding: var(--sp-5) var(--sp-5) var(--sp-8); overflow-wrap: anywhere; }
 .lp-top { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-4); margin-bottom: var(--sp-6); min-height: var(--touch); }
 .lp-top .wordmark { font-family: var(--font-display); font-weight: 700; font-size: var(--fs-20); letter-spacing: -0.02em; color: var(--ink); text-decoration: none; line-height: 1; }
 .lp h1 { margin: 0 0 var(--sp-2); font-family: var(--font-display); font-weight: 700; font-size: var(--fs-28); letter-spacing: -0.02em; line-height: var(--lh-tight); }

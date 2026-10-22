@@ -8,6 +8,7 @@
     "start": "npx --yes serve -l 3000 .",
     "dev": "vercel dev",
     "test": "node --test \"test/*.test.js\"",
+    "stamp": "node scripts/stamp-assets.js",
     "stripe:prices": "node scripts/create-stripe-prices.js"
   },
   "dependencies": {
