@@ -3505,7 +3505,8 @@
     labelPx: 13,                                     // names drawn on highlighted countries, in screen px
     circleAlpha: 0.22,
     sonar: { startMs: 700, zoomS: 2.6, pulses: 3, pulseS: 0.9, reach: 0.42, ringW: 3, resultMs: 3400 },   // pause before the first ping, seconds the camera takes to close in, pings, seconds a ping takes to fade, fraction of the screen a ping reaches, when the result card appears
-    worldFit: 0.92, maxZoomOut: 1.12
+    worldFit: 0.92, maxZoomOut: 1.12,
+    award: { pointsMs: 250, totalMs: 1000, streakMs: 1700, countMs: 600 }     // on the result card: when the points pop in, when the total counts up, when the streak ticks (ms), and how long a count takes
   };
   let ls = null;                                     // null when Lost Signal is not on screen
   let lsSel = { kind: 'daily', tier: 'standard', region: '' };
@@ -3775,6 +3776,9 @@
     $('lsStat').innerHTML = `<span>${solved ? `Found in <span class="num">${ls.n}</span> ${ls.n === 1 ? 'clue' : 'clues'}` : 'Out of clues'}</span>` + (rating ? `<span class="chip">${esc(rating)}</span>` : '');
     Econ.lostsignalLast.set({ day: ls.day, daily: ls.daily, solved, clues: ls.n, rating, tier: ls.tier, at: Date.now() });
     track('lostsignal_finished', { solved, clues: ls.n, tier: ls.tier, daily: ls.daily });
+    const points = solved ? LSG.pointsFor(ls.n) : 0, before = Econ.lostsignalStats.get().points;
+    const res = Econ.lostsignalStats.record({ day: lsDay(), solved, rating, clues: ls.n, points });          // points and the streak, once per puzzle
+    ls.award = { points, before, total: res.stats.points, streak: res.streak, newDay: res.newDay };
     const g = (() => { const [a, b, c, d] = lsBoundsOf([ls.target.code]); return lsFit(a, b, c, d, 0.55); })();
     ls.sonarAt = calm ? 0 : performance.now();
     if (calm) { visHT = visH = g.vis; cam.x = g.x; cam.y = g.y; camGoal = null; }
@@ -3791,6 +3795,10 @@
       <div class="lsresult">${d ? `<img class="koflag lsbig" src="${flagUrl(d, 80)}" srcset="${flagUrl(d, 160)} 2x" alt="" width="80" height="53">` : ''}
         <div><h2>${esc(t.name)}</h2><p class="small muted">Capital: ${esc(t.capital)}</p></div></div>
       <p class="lsverdict">${ls.solved ? `<span class="chip">${esc(rating)}</span> found in ${plural(n, 'clue', 'clues')}.` : 'The signal was lost. It was ' + esc(t.name) + '.'} ${esc(next)}</p>
+      <div class="lsaward" id="lsAward">
+        <div class="lspts"><span class="chip lspill" id="lsPts">+0</span><span class="small muted">${ls.solved ? 'points' : 'No points this time'}</span></div>
+        <div class="lsstats"><span>Total <b class="num" id="lsTotal">${ls.award.before.toLocaleString()}</b></span><span class="lsflame" id="lsFlame">${ICON('flame', 'fill')}<span><b class="num" id="lsStreak">${Math.max(0, ls.award.streak - (ls.award.newDay ? 1 : 0))}</b>-day streak</span></span></div>
+      </div>
       <div class="btns">
         ${sub ? '<button type="button" id="lsAgain" class="primary">Play again</button>' : '<button type="button" id="lsPerks2" class="primary">See subscriber perks</button>'}
         <button type="button" id="lsCopy">${ICON('copy')}<span>Copy result</span></button>
@@ -3800,11 +3808,12 @@
     if ($('lsPerks2')) $('lsPerks2').onclick = () => showPaywall('upgrade');
     $('lsHome').onclick = () => showMenu();
     $('lsCopy').onclick = async () => {
-      const txt = `${num}: ${ls.solved ? `${rating}, ${plural(n, 'clue', 'clues')}` : 'signal lost'}. ${shareUrl()}`.trim();
+      const txt = `${num}: ${ls.solved ? `${rating}, ${plural(n, 'clue', 'clues')}, ${ls.award.points} points` : 'signal lost'}. ${plural(ls.award.streak, 'day', 'days')} streak. ${shareUrl()}`.trim();
       setStatus($('lsDoneMsg'), (await copyText(txt)) ? 'Copied.' : "Couldn't copy. Try again.", false);
     };
     requestAnimationFrame(() => { if (ls && ls.phase === 'done') { const gl = lsFitDone(); camGoal = { x: gl.x, y: gl.y, t: 0.8 }; visHT = gl.vis; } });
     ($('lsAgain') || $('lsPerks2')).focus({ preventScroll: true });
+    lsAnimateAward();
   }
   function lsFitDone() { const [a, b, c, d] = lsBoundsOf([ls.target.code]); return lsFit(a, b, c, d, 0.55); }
 
@@ -3847,9 +3856,41 @@
     }
   }
 
+  // the points pop in, the total counts up, the streak ticks: one after another, each skippable by leaving. Reduced motion: final numbers at once.
+  const lsTween = (el, from, to, fmt) => {
+    const A = LS_UI.award, t0 = performance.now();
+    if (prefersReduced() || from === to) { el.textContent = fmt(to); return; }
+    const step = now => { const k = Math.min(1, (now - t0) / A.countMs); el.textContent = fmt(from + (to - from) * (1 - Math.pow(1 - k, 3))); if (k < 1 && ls && ls.phase === 'done') ls.raf = requestAnimationFrame(step); };
+    ls.raf = requestAnimationFrame(step);
+  };
+  function lsAnimateAward() {
+    const a = ls.award, A = LS_UI.award, later = (fn, ms) => ls.timers.push(setTimeout(() => { if (ls && ls.phase === 'done') fn(); }, prefersReduced() ? 0 : ms));
+    const pts = $('lsPts'), total = $('lsTotal'), streak = $('lsStreak'), flame = $('lsFlame');
+    const plus = v => '+' + Math.round(v).toLocaleString(), num = v => Math.round(v).toLocaleString();
+    later(() => { if (a.points) { pts.classList.add('pop'); lsTween(pts, 0, a.points, plus); } }, A.pointsMs);
+    later(() => lsTween(total, a.before, a.total, num), A.totalMs);
+    later(() => { if (a.newDay) { flame.classList.add('pop'); lsTween(streak, a.streak - 1, a.streak, num); } }, A.streakMs);
+  }
+
+  // ----- the stats card, from the home screen -----
+  const lsStatsIsOpen = () => !$('lsStatsDlg').classList.contains('hidden');
+  function lsOpenStats() {
+    const s = Econ.lostsignalStats.get(), streak = Econ.lostsignalStats.streak(lsDay());
+    $('lsStatsBody').innerHTML = statListHtml([
+      ['Total points', s.points.toLocaleString()], ['Streak', plural(streak, 'day', 'days')], ['Longest streak', plural(s.streak.longest, 'day', 'days')],
+      ['Puzzles played', s.played], ['Solved', s.solved], ['Best rating', s.fewest == null ? '\u2013' : LSG.ratingFor(s.fewest)]]);
+    $('lsStatsDlg').classList.remove('hidden');
+    $('lsStatsClose').focus();
+  }
+  const lsCloseStats = () => { $('lsStatsDlg').classList.add('hidden'); $('openLSStats').focus(); };
+  $('openLSStats').onclick = lsOpenStats;
+  $('lsStatsClose').onclick = lsCloseStats;
+  $('lsStatsDlg').addEventListener('pointerdown', e => { if (e.target === $('lsStatsDlg')) lsCloseStats(); });
+
   // leaving (Back home, the Menu button, Esc): drop everything Lost Signal put on screen
   function lsReset() {
     if (ls) ls.timers.forEach(clearTimeout);
+    if (ls && ls.raf) cancelAnimationFrame(ls.raf);
     ls = null; lsStarting = false;
     $('ls').classList.add('hidden'); $('lsDock').classList.add('hidden'); $('lsHud').hidden = true; $('lsClues').hidden = false;
   }
@@ -3876,6 +3917,7 @@
     const k = e.code;
     const trap = btns => { e.preventDefault(); const live = btns.filter(b => b && !b.hidden), at = live.indexOf(document.activeElement); live[(at + (e.shiftKey ? -1 : 1) + live.length) % live.length].focus(); };
     if (askIsOpen()) { if (k === 'Escape') { e.preventDefault(); closeAsk(); } else if (k === 'Tab') trap([...$('askBtns').children]); return; }
+    if (lsStatsIsOpen()) { if (k === 'Escape') { e.preventDefault(); lsCloseStats(); } else if (k === 'Tab') trap([$('lsStatsClose')]); return; }
     if (signinIsOpen()) { if (k === 'Escape') { e.preventDefault(); pendingPlan = null; closeSignin(); } else if (k === 'Tab') trap([$('signinGoogle'), $('signinEmail'), $('signinEmailGo'), $('signinClose')]); return; }
     if (k === 'Escape' && paywallIsOpen()) { closePaywall(); return; }
     if (pauseIsOpen()) { if (k === 'Escape') { e.preventDefault(); closePause(); } else if (k === 'Tab') trap([$('pauseGo'), $('pauseFinish'), $('pauseLeave'), $('pauseDrop')]); return; }

@@ -755,4 +755,12 @@
   .lsresult { display: flex; align-items: center; gap: var(--sp-4); }
   .lsresult h2 { font-family: var(--font-display); font-size: var(--fs-28); letter-spacing: -0.02em; line-height: var(--lh-tight); }
   .lsresult .koflag { flex: none; object-fit: cover; border: 1px solid var(--ink-3); border-radius: var(--r-sm); background: var(--paper-200); }
+  .lsaward { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-3) 0; margin-bottom: var(--sp-3); border-top: 1px solid var(--paper-300); border-bottom: 1px solid var(--paper-300); }
+  .lspts { display: flex; align-items: center; gap: var(--sp-3); }
+  .chip.lspill { font-size: var(--fs-28); padding: var(--sp-1) var(--sp-4); }
+  .lspill.pop, .lsflame.pop .ic { animation: tick var(--t-reward) var(--ease); }
+  .lsstats { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-5); font-weight: 600; }
+  .lsflame { display: inline-flex; align-items: center; gap: var(--sp-1); }
+  .lsflame .ic { width: 20px; height: 20px; }
+  @media (prefers-reduced-motion: reduce) { .lspill.pop, .lsflame.pop .ic { animation: none; } }
   .lsverdict { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); font-weight: 600; margin: var(--sp-3) 0; }

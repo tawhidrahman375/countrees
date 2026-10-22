@@ -90,3 +90,45 @@ describe('coast facts for Lost Signal', () => {
     assert.deepEqual(missing.filter(c => c !== 'GRL'), []);
   });
 });
+
+describe('points', () => {
+  test('clues used -> points', () => {
+    assert.deepEqual([1, 2, 3, 4, 5, 6, 7, 9].map(LS.pointsFor), [1000, 800, 600, 400, 200, 200, 50, 50]);
+  });
+});
+
+describe('stats and streak', () => {
+  const econ = require('../player.js');
+  const play = (stats, day, over) => econ.lsApply(stats, Object.assign({ day, solved: true, rating: 'Genius', clues: 3, points: 600 }, over));
+
+  test('points add up, ratings and the fewest clues are kept', () => {
+    let s = play(null, '2026-10-22').stats;
+    s = play(s, '2026-10-22', { rating: 'Legendary', clues: 1, points: 1000 }).stats;
+    s = play(s, '2026-10-22', { solved: false, rating: null, clues: 7, points: 0 }).stats;
+    assert.equal(s.points, 1600); assert.equal(s.played, 3); assert.equal(s.solved, 2); assert.equal(s.fewest, 1);
+    assert.deepEqual(s.ratings, { Genius: 1, Legendary: 1 });
+  });
+
+  test('the streak counts days in a row, not puzzles, and a lost puzzle still counts', () => {
+    let r = play(null, '2026-10-22'); assert.equal(r.newDay, true); assert.equal(r.stats.streak.current, 1);
+    r = play(r.stats, '2026-10-22'); assert.equal(r.newDay, false); assert.equal(r.stats.streak.current, 1);
+    r = play(r.stats, '2026-10-23', { solved: false, points: 0 }); assert.equal(r.stats.streak.current, 2);
+    r = play(r.stats, '2026-10-24'); assert.equal(r.stats.streak.current, 3); assert.equal(r.stats.streak.longest, 3);
+    r = play(r.stats, '2026-10-27'); assert.equal(r.stats.streak.current, 1, 'a missed day starts again'); assert.equal(r.stats.streak.longest, 3);
+  });
+
+  test('the streak shown is alive until the day after the last puzzle ends', () => {
+    const s = play(play(null, '2026-10-22').stats, '2026-10-23').stats;
+    assert.equal(econ.lsStreakNow(s, '2026-10-23'), 2);
+    assert.equal(econ.lsStreakNow(s, '2026-10-24'), 2, 'yesterday: still alive, today not played yet');
+    assert.equal(econ.lsStreakNow(s, '2026-10-25'), 0);
+    assert.equal(econ.lsStreakNow(null, '2026-10-25'), 0);
+  });
+
+  test('a clock that goes backwards, or damaged stored stats, change nothing bad', () => {
+    let s = play(null, '2026-10-23').stats;
+    s = play(s, '2026-10-20').stats; assert.equal(s.streak.current, 1); assert.equal(s.streak.lastDay, '2026-10-23');
+    const r = econ.lsApply({ points: 'x', streak: null, ratings: null }, { day: '2026-10-23', solved: true, rating: 'Good', clues: 4, points: 400 });
+    assert.equal(r.stats.points, 400); assert.equal(r.stats.streak.current, 1);
+  });
+});

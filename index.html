@@ -28,7 +28,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700&family=Figtree:wght@400;600;700&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="tokens.css?v=b20df1c9">
 <link rel="stylesheet" href="site.css?v=223e9b4b">
-<link rel="stylesheet" href="game.css?v=3042bee0">
+<link rel="stylesheet" href="game.css?v=b7d0a4d7">
 </head>
 <body>
 <svg class="sprite" aria-hidden="true" focusable="false">
@@ -165,7 +165,7 @@
           <div class="stat" id="homeStreak"><svg class="ic fill" aria-hidden="true"><use href="#i-flame"/></svg><span class="col"><b id="menuStreak">0</b><small>day streak</small></span></div>
           <div class="stat"><span class="col"><b id="homeReset">--:--:--</b><small>until the next run</small></span></div>
         </div>
-        <div class="herorow tight"><button id="openLB" class="link">Your best runs</button></div>
+        <div class="herorow tight"><button id="openLB" class="link">Your best runs</button><button id="openLSStats" class="link">Lost Signal stats</button></div>
         <p class="small muted playsline" id="playsLine" hidden></p>
         <div id="resumeBar" class="panel resumebar" hidden role="status">
           <div class="rtext"><b id="resumeTitle">Run in progress</b><span id="resumeInfo"></span></div>
@@ -384,6 +384,15 @@
   </div>
 </div>
 
+<div id="lsStatsDlg" class="scrim hidden" role="dialog" aria-modal="true" aria-labelledby="lsStatsTitle">
+  <div class="panel modal">
+    <h2 id="lsStatsTitle" class="display">Lost Signal stats</h2>
+    <div id="lsStatsBody"></div>
+    <p class="small muted">Kept on this device.</p>
+    <div class="btns"><button id="lsStatsClose" class="primary">Close</button></div>
+  </div>
+</div>
+
 <div id="pause" class="scrim opaque hidden" role="alertdialog" aria-modal="true" aria-labelledby="pauseTitle" aria-describedby="pauseText">
   <div class="panel modal">
     <h2 id="pauseTitle" class="display">Paused</h2>
@@ -407,14 +416,14 @@
 <script src="https://cdn.jsdelivr.net/npm/d3@7/dist/d3.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/topojson-client@3/dist/topojson-client.min.js"></script>
 <script src="data.js?v=6cdd3f0a"></script>
-<script src="lostsignal.js?v=64928a26"></script>
+<script src="lostsignal.js?v=9ec8e1e7"></script>
 <script src="knockout.js?v=a8944bfb"></script>
 <script src="site-config.js?v=2325a51b"></script>
 <script src="auth.js?v=371f2c37"></script>
 <script src="leaderboard.js?v=a5b71058"></script>
-<script src="player.js?v=62ae3829"></script>
+<script src="player.js?v=e172e860"></script>
 <script src="site.js?v=a929e1f9"></script>
 <script src="analytics.js?v=d4a117e7"></script>
-<script src="game.js?v=be7e89d1"></script>
+<script src="game.js?v=c193728d"></script>
 </body>
 </html>

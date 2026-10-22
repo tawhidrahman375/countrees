@@ -26,10 +26,10 @@
       hard:     { clues: 6, types: ['borders', 'capital', 'flag', 'ocean', 'size', 'land', 'circle'], pool: {},
                   size: { gap: [4, 9] }, decoysNearby: true, circle: { km: [250, 400, 600, 800] } }
     },
-    // clues used -> rating. The first row whose max covers the count wins. A puzzle that is not solved has no rating.
+    // clues used -> rating and points. The first row whose max covers the count wins. A puzzle that is not solved has no rating and scores 0.
     rating: [
-      { max: 1, name: 'Legendary' }, { max: 2, name: 'Expert' }, { max: 3, name: 'Genius' },
-      { max: 4, name: 'Good' }, { max: 6, name: 'Getting there' }, { max: Infinity, name: 'Keep practising' }
+      { max: 1, name: 'Legendary', points: 1000 }, { max: 2, name: 'Expert', points: 800 }, { max: 3, name: 'Genius', points: 600 },
+      { max: 4, name: 'Good', points: 400 }, { max: 6, name: 'Getting there', points: 200 }, { max: Infinity, name: 'Keep practising', points: 50 }
     ],
     flag: { minPct: 3 },                                  // a flag colour under this share of the flag is left out
     circle: { tries: 120, farMin: 1.15, farMax: 2.4, nearMax: 0.85 },    // where the centre goes, in radii from the country's centre (far = no land inside, near = land inside)
@@ -61,6 +61,10 @@
   var fmt = function (n) { return Math.round(n).toLocaleString('en-US'); };
   var plural = function (n, one, many) { return n + ' ' + (n === 1 ? one : many); };
 
+  function pointsFor(clues) {
+    for (var i = 0; i < CONFIG.rating.length; i++) if (clues <= CONFIG.rating[i].max) return CONFIG.rating[i].points;
+    return 0;
+  }
   function ratingFor(clues) {
     for (var i = 0; i < CONFIG.rating.length; i++) if (clues <= CONFIG.rating[i].max) return CONFIG.rating[i].name;
     return CONFIG.rating[CONFIG.rating.length - 1].name;
@@ -147,7 +151,7 @@
     return { clues: clues, tier: tierName };
   }
 
-  var api = { CONFIG: CONFIG, build: build, pickTarget: pickTarget, pool: pool, ratingFor: ratingFor, seeded: seeded, km: km, dest: dest };
+  var api = { CONFIG: CONFIG, build: build, pickTarget: pickTarget, pool: pool, ratingFor: ratingFor, pointsFor: pointsFor, seeded: seeded, km: km, dest: dest };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.LostSignal = api;
 })(typeof window !== 'undefined' ? window : globalThis);

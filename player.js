@@ -469,6 +469,26 @@
     if (key.indexOf('knockout-') === 0 || key.indexOf('lostsignal-') === 0) return false;     // Country Knockout and Lost Signal have their own limit (a daily game)
     return key === 'daily' ? !!ECONOMY_CONFIG.gating.countDaily : true;
   }
+  // Lost Signal stats, kept on this device: points, puzzles, ratings and a streak of UTC days with at least one puzzle played (won or lost).
+  // lsApply is pure: it takes the stats and one finished puzzle { day, solved, rating, clues, points } and returns { stats, newDay }.
+  function lsBlankStats() { return { points: 0, played: 0, solved: 0, fewest: null, ratings: {}, streak: { current: 0, longest: 0, lastDay: null } }; }
+  function lsApply(stats, r) {
+    var s = clone(Object.assign(lsBlankStats(), stats && typeof stats === 'object' ? stats : {}));
+    s.streak = Object.assign({ current: 0, longest: 0, lastDay: null }, s.streak); s.ratings = s.ratings || {};
+    var last = s.streak.lastDay, newDay = last !== r.day && !(last && r.day < last);        // a clock that went backwards changes nothing
+    if (newDay) {
+      s.streak.current = last && shiftDay(last, 1) === r.day ? num(s.streak.current) + 1 : 1;
+      s.streak.lastDay = r.day; s.streak.longest = Math.max(num(s.streak.longest), s.streak.current);
+    }
+    s.points = num(s.points) + Math.max(0, num(r.points)); s.played = num(s.played) + 1;
+    if (r.solved) { s.solved = num(s.solved) + 1; s.ratings[r.rating] = num(s.ratings[r.rating]) + 1; if (s.fewest == null || r.clues < s.fewest) s.fewest = r.clues; }
+    return { stats: s, newDay: newDay };
+  }
+  // the streak to show on a given day: alive if the last puzzle was today or yesterday, otherwise 0
+  function lsStreakNow(stats, today) {
+    var l = stats && stats.streak && stats.streak.lastDay;
+    return l && (l === today || shiftDay(l, 1) === today) ? num(stats.streak.current) : 0;
+  }
   // Lost Signal's puzzle number for a UTC day (YYYY-MM-DD)
   function lostsignalNumber(day) { return Math.round((Date.parse(day + 'T00:00:00Z') - Date.parse(ECONOMY_CONFIG.lostsignal.epoch + 'T00:00:00Z')) / 864e5) + 1; }
   // the continent a free player may play on a given UTC day (YYYY-MM-DD). One a day, in ECONOMY_CONFIG.knockout.continents order.
@@ -728,7 +748,7 @@
   var core = {
     ECONOMY_CONFIG: ECONOMY_CONFIG, SKINS_CONFIG: SKINS_CONFIG, blank: blank, migrate: migrate, clone: clone, num: num, uuid: uuid, validate: validate, plausible: plausible,
     settle: settle, computePayout: computePayout, levelInfo: levelInfo, isBetter: isBetter, bestFrom: bestFrom, evalTrophies: evalTrophies, shiftDay: shiftDay,
-    boardOf: boardOf, keyOf: keyOf, utcDay: utcDay, nextUtcMidnight: nextUtcMidnight, isLocked: isLocked, countsAsPlay: countsAsPlay, boardIdOf: boardIdOf, knockoutContinent: knockoutContinent, lostsignalNumber: lostsignalNumber,
+    boardOf: boardOf, keyOf: keyOf, utcDay: utcDay, nextUtcMidnight: nextUtcMidnight, isLocked: isLocked, countsAsPlay: countsAsPlay, boardIdOf: boardIdOf, knockoutContinent: knockoutContinent, lostsignalNumber: lostsignalNumber, lsApply: lsApply, lsBlankStats: lsBlankStats, lsStreakNow: lsStreakNow,
     MODES: MODES, VARIANTS: VARIANTS, boardEntryOf: boardEntryOf, runKindOk: runKindOk, catalogFrom: catalogFrom, applyCatalog: applyCatalog, purchaseSkin: purchaseSkin, equipSkin: equipSkin, syncPremium: syncPremium,
     subscriberOf: subscriberOf, effectiveSkin: effectiveSkin, skinById: skinById, out: out, receiptOf: receiptOf, awardCoins: awardCoins, awardXp: awardXp, spendCoins: spendCoins
   };
@@ -740,6 +760,11 @@
   root.Economy = {
     config: ECONOMY_CONFIG, blank: blank, levelInfo: levelInfo, computePayout: computePayout, isBetter: isBetter, bestFrom: bestFrom,
     evalTrophies: evalTrophies, shiftDay: shiftDay, boardOf: boardOf, isLocked: isLocked, keyOf: keyOf, knockoutContinent: knockoutContinent, lostsignalNumber: lostsignalNumber, utcDay: utcDay, nextUtcMidnight: nextUtcMidnight,
+    lostsignalStats: {                                                                  // Lost Signal points and streak (this device)
+      get: function () { return Object.assign(lsBlankStats(), readLs().stats || {}); },
+      streak: function (today) { return lsStreakNow(readLs().stats, today); },
+      record: function (r) { var d = readLs(), res = lsApply(d.stats, r); d.stats = res.stats; writeLs(d); return { stats: res.stats, newDay: res.newDay, streak: lsStreakNow(res.stats, r.day) }; }
+    },
     lostsignalLast: { get: function () { return readLs().last || null; }, set: function (last) { var d = readLs(); d.last = last; writeLs(d); } },     // the result of the last Lost Signal, for the home row
     knockoutLast: { get: function () { return readKo().last || null; }, set: function (last) { var d = readKo(); d.last = last; writeKo(d); } }     // the result of the last Knockout, for the home row
   };
