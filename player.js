@@ -186,11 +186,15 @@
       freePlaysPerDay: 5,
       countDaily: false,                // false: the daily run does not use up a free play
       dailyIgnoresLocks: true,          // the daily is made of whatever modes the date picks, locked or not, and is free for everyone
-      lockedBoards: ['corridor-sd', 'mystery', 'all-ranked', 'all-chill', 'knockout-open']      // board keys (variant, else mode). Every other board is free
+      lockedBoards: ['corridor-sd', 'mystery', 'all-ranked', 'all-chill', 'knockout-open', 'lostsignal-open']      // board keys (variant, else mode). Every other board is free
     },
     // Country Knockout. It is not scored, paid or ranked: the economy only decides who may start one.
     //   knockout-daily  free: one game per UTC day, on the continent of the day (continents rotate in this order, one a day from rotationEpoch)
     //   knockout-open   subscribers: any continent, harder rule sets, unlimited replays
+    // Lost Signal. Same idea: not scored or ranked, the economy only decides who may start one.
+    //   lostsignal-daily  free: today's puzzle (the same country for everyone), once per UTC day. epoch = the day that was puzzle number 1.
+    //   lostsignal-open   subscribers: random countries, any region, harder difficulty, unlimited replays
+    lostsignal: { variants: ['lostsignal-daily', 'lostsignal-open'], epoch: '2026-10-22' },
     knockout: {
       variants: ['knockout-daily', 'knockout-open'],
       continents: ['Europe', 'Americas', 'Africa', 'Asia'],
@@ -335,6 +339,7 @@
       log: [],                                        // transaction log, newest last
       paid: {},                                       // runId -> receipt, so a run pays once
       activeRun: null,
+      ls: { day: null },                              // Lost Signal: the UTC day of the last free puzzle
       ko: { day: null },                              // Country Knockout: the UTC day of the last free game (the server's copy of the once-a-day limit)
       migrated: null
     };
@@ -445,6 +450,7 @@
   // which mode and variant combinations exist: All Countries and Corridor always have a variant, the rest never do, the daily has none
   function runKindOk(mode, variant) {
     if (mode === 'knockout') return ECONOMY_CONFIG.knockout.variants.indexOf(variant) >= 0;
+    if (mode === 'lostsignal') return ECONOMY_CONFIG.lostsignal.variants.indexOf(variant) >= 0;
     if (MODES.indexOf(mode) < 0) return false;
     if (variant != null && VARIANTS.indexOf(variant) < 0) return false;
     if (mode === 'daily') return variant == null;
@@ -460,9 +466,11 @@
     return G.lockedBoards.indexOf(key) >= 0;
   }
   function countsAsPlay(key) {
-    if (key.indexOf('knockout-') === 0) return false;           // Country Knockout has its own limit, see knockoutContinent and the knockout-daily rule
+    if (key.indexOf('knockout-') === 0 || key.indexOf('lostsignal-') === 0) return false;     // Country Knockout and Lost Signal have their own limit (a daily game)
     return key === 'daily' ? !!ECONOMY_CONFIG.gating.countDaily : true;
   }
+  // Lost Signal's puzzle number for a UTC day (YYYY-MM-DD)
+  function lostsignalNumber(day) { return Math.round((Date.parse(day + 'T00:00:00Z') - Date.parse(ECONOMY_CONFIG.lostsignal.epoch + 'T00:00:00Z')) / 864e5) + 1; }
   // the continent a free player may play on a given UTC day (YYYY-MM-DD). One a day, in ECONOMY_CONFIG.knockout.continents order.
   function knockoutContinent(day) {
     var K = ECONOMY_CONFIG.knockout, n = Math.round((Date.parse(day + 'T00:00:00Z') - Date.parse(K.rotationEpoch + 'T00:00:00Z')) / 864e5), len = K.continents.length;
@@ -720,7 +728,7 @@
   var core = {
     ECONOMY_CONFIG: ECONOMY_CONFIG, SKINS_CONFIG: SKINS_CONFIG, blank: blank, migrate: migrate, clone: clone, num: num, uuid: uuid, validate: validate, plausible: plausible,
     settle: settle, computePayout: computePayout, levelInfo: levelInfo, isBetter: isBetter, bestFrom: bestFrom, evalTrophies: evalTrophies, shiftDay: shiftDay,
-    boardOf: boardOf, keyOf: keyOf, utcDay: utcDay, nextUtcMidnight: nextUtcMidnight, isLocked: isLocked, countsAsPlay: countsAsPlay, boardIdOf: boardIdOf, knockoutContinent: knockoutContinent,
+    boardOf: boardOf, keyOf: keyOf, utcDay: utcDay, nextUtcMidnight: nextUtcMidnight, isLocked: isLocked, countsAsPlay: countsAsPlay, boardIdOf: boardIdOf, knockoutContinent: knockoutContinent, lostsignalNumber: lostsignalNumber,
     MODES: MODES, VARIANTS: VARIANTS, boardEntryOf: boardEntryOf, runKindOk: runKindOk, catalogFrom: catalogFrom, applyCatalog: applyCatalog, purchaseSkin: purchaseSkin, equipSkin: equipSkin, syncPremium: syncPremium,
     subscriberOf: subscriberOf, effectiveSkin: effectiveSkin, skinById: skinById, out: out, receiptOf: receiptOf, awardCoins: awardCoins, awardXp: awardXp, spendCoins: spendCoins
   };
@@ -731,7 +739,8 @@
   root.SKINS_CONFIG = SKINS_CONFIG;
   root.Economy = {
     config: ECONOMY_CONFIG, blank: blank, levelInfo: levelInfo, computePayout: computePayout, isBetter: isBetter, bestFrom: bestFrom,
-    evalTrophies: evalTrophies, shiftDay: shiftDay, boardOf: boardOf, isLocked: isLocked, keyOf: keyOf, knockoutContinent: knockoutContinent, utcDay: utcDay, nextUtcMidnight: nextUtcMidnight,
+    evalTrophies: evalTrophies, shiftDay: shiftDay, boardOf: boardOf, isLocked: isLocked, keyOf: keyOf, knockoutContinent: knockoutContinent, lostsignalNumber: lostsignalNumber, utcDay: utcDay, nextUtcMidnight: nextUtcMidnight,
+    lostsignalLast: { get: function () { return readLs().last || null; }, set: function (last) { var d = readLs(); d.last = last; writeLs(d); } },     // the result of the last Lost Signal, for the home row
     knockoutLast: { get: function () { return readKo().last || null; }, set: function (last) { var d = readKo(); d.last = last; writeKo(d); } }     // the result of the last Knockout, for the home row
   };
 
@@ -741,11 +750,14 @@
   var PLAYS_KEY = 'countrees-plays-v1';          // { day (UTC), count }: plays started today on this device
   var MERGE_KEY = 'countrees-merge-v1';          // account ids that were offered the guest merge and said no
   var KO_KEY = 'countrees-knockout-v1';          // { day (UTC) of the last free Country Knockout started on this device, last: the result of the last game }
+  var LS_KEY = 'countrees-lostsignal-v1';        // { day (UTC) of the last free Lost Signal started on this device, last: the result of the last puzzle }
   var CACHE_KEY = 'countrees-cache-v1';          // the last server copy of a signed-in player, for display while offline
 
   function readPlays() { var d = readJSON(PLAYS_KEY), today = utcDay(Date.now()); return d && d.day === today && num(d.count) >= 0 ? d : { day: today, count: 0 }; }
   function readKo() { var d = readJSON(KO_KEY); return d && typeof d === 'object' ? d : {}; }
   function writeKo(d) { try { localStorage.setItem(KO_KEY, JSON.stringify(d)); } catch (e) { /* storage blocked: not remembered */ } }
+  function readLs() { var d = readJSON(LS_KEY); return d && typeof d === 'object' ? d : {}; }
+  function writeLs(d) { try { localStorage.setItem(LS_KEY, JSON.stringify(d)); } catch (e) { /* storage blocked: not remembered */ } }
   function usageLocal() {
     var u = readPlays();
     return { subscriber: false, used: u.count, limit: ECONOMY_CONFIG.gating.freePlaysPerDay, resetsAt: nextUtcMidnight(Date.now()), source: 'device' };
@@ -825,6 +837,10 @@
           if (meta.continent !== knockoutContinent(today)) return resolve({ ok: false, reason: 'locked', ticket: null, usage: usageLocal() });
           if (ko.day === today) return resolve({ ok: false, reason: 'ko-daily', ticket: null, usage: usageLocal() });
           ko.day = today; writeKo(ko);
+        } else if (key === 'lostsignal-daily') {                  // free Lost Signal: today's puzzle, once a UTC day, counted on this device
+          var day = utcDay(Date.now()), ls = readLs();
+          if (ls.day === day) return resolve({ ok: false, reason: 'ls-daily', ticket: null, usage: usageLocal() });
+          ls.day = day; writeLs(ls);
         } else if (!meta.resume && countsAsPlay(key)) {
           var u = readPlays();
           if (u.count >= G.freePlaysPerDay) return resolve({ ok: false, reason: 'limit', ticket: null, usage: usageLocal() });
@@ -854,7 +870,7 @@
     // The caller reloads the page afterwards so no copy is left in memory. The cookie choice is not player data and is kept.
     deleteMyData: function () {
       memory = null;
-      try { localStorage.removeItem(STORE_KEY); localStorage.removeItem(PLAYS_KEY); localStorage.removeItem(MERGE_KEY); localStorage.removeItem(CACHE_KEY); localStorage.removeItem(KO_KEY); LEGACY_KEYS.forEach(function (k) { localStorage.removeItem(k); }); } catch (e) { /* storage unavailable: nothing was saved */ }
+      try { localStorage.removeItem(STORE_KEY); localStorage.removeItem(PLAYS_KEY); localStorage.removeItem(MERGE_KEY); localStorage.removeItem(CACHE_KEY); localStorage.removeItem(KO_KEY); localStorage.removeItem(LS_KEY); LEGACY_KEYS.forEach(function (k) { localStorage.removeItem(k); }); } catch (e) { /* storage unavailable: nothing was saved */ }
       return Promise.resolve({ local: true, server: false });
     },
 
@@ -929,7 +945,7 @@
         remote._usage = r.usage;
         return { ok: true, ticket: r.ticket || null, usage: r.usage };
       }, function (e) {
-        if (e.code === 'locked' || e.code === 'limit' || e.code === 'ko-daily') { remote._usage = (e.data && e.data.usage) || remote._usage; return { ok: false, reason: e.code, ticket: null, usage: remote._usage }; }
+        if (e.code === 'locked' || e.code === 'limit' || e.code === 'ko-daily' || e.code === 'ls-daily') { remote._usage = (e.data && e.data.usage) || remote._usage; return { ok: false, reason: e.code, ticket: null, usage: remote._usage }; }
         if (e.code === 'offline') return { ok: !isLocked(key, false), reason: 'offline', ticket: null, usage: remote._usage || null };   // free modes still play, but nothing is saved or paid
         throw e;
       });

@@ -84,7 +84,9 @@
     ATG: 'A', BHS: 'A', BLZ: 'A', BRB: 'A', CAN: 'AP', CRI: 'AP', CUB: 'A', DMA: 'A', DOM: 'A', GRD: 'A', GRL: 'A', GTM: 'AP', HND: 'AP', HTI: 'A',
     JAM: 'A', KNA: 'A', LCA: 'A', MEX: 'AP', NIC: 'AP', PAN: 'AP', SLV: 'P', TTO: 'A', USA: 'AP', VCT: 'A',
     // South America
-    ARG: 'A', BOL: 'L', BRA: 'A', CHL: 'P', COL: 'AP', ECU: 'P', GUY: 'A', PER: 'P', PRY: 'L', SUR: 'A', URY: 'A', VEN: 'A'
+    ARG: 'A', BOL: 'L', BRA: 'A', CHL: 'P', COL: 'AP', ECU: 'P', GUY: 'A', PER: 'P', PRY: 'L', SUR: 'A', URY: 'A', VEN: 'A',
+    // Oceania (not a Knockout continent: used by Lost Signal's ocean clue)
+    AUS: 'IP', FJI: 'P', FSM: 'P', KIR: 'P', MHL: 'P', NRU: 'P', NZL: 'P', PLW: 'P', PNG: 'P', SLB: 'P', TON: 'P', TUV: 'P', VUT: 'P', WSM: 'P'
   };
 
   // ---------- helpers ----------

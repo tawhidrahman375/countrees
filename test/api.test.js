@@ -165,7 +165,7 @@ describe('free tier', () => {
     // the free modes (two accounts, so the 5 free plays a day are not used up): Corridor Chill is one of them
     for (const [mode, variant] of [['classic', null], ['capital', null], ['flag', null], ['shape', null], ['corridor', 'corridor-chill']]) assert.equal((await startRun('u1', { mode, variant })).r.status, 200, mode + variant);
     for (const [mode, variant] of [['border', null], ['rank', null]]) assert.equal((await startRun('u2', { mode, variant })).r.status, 200, mode);
-    assert.deepEqual(ECON.gating.lockedBoards.slice().sort(), ['all-chill', 'all-ranked', 'corridor-sd', 'knockout-open', 'mystery']);
+    assert.deepEqual(ECON.gating.lockedBoards.slice().sort(), ['all-chill', 'all-ranked', 'corridor-sd', 'knockout-open', 'lostsignal-open', 'mystery']);
     const keys = econ.MODES.filter(m => m !== 'all' && m !== 'corridor' && m !== 'daily').concat(econ.VARIANTS);
     assert.deepEqual(keys.filter(k => !econ.isLocked(k, false)).sort(), ['border', 'capital', 'classic', 'corridor-chill', 'flag', 'rank', 'shape']);
     assert.equal((await startRun('u1', { daily: true, mode: 'corridor' })).r.status, 200);
@@ -219,6 +219,42 @@ describe('Country Knockout: who may start one', () => {
     assert.equal(econ.runKindOk('classic', 'knockout-daily'), false);
     const run = await ko('u1', 'knockout-daily', today());
     const res = await post('u1', 'settle', { summary: H.summary({ runId: run.runId, ticket: run.ticket, mode: 'knockout', variant: 'knockout-daily' }) });
+    assert.equal(res.status >= 400, true);
+  });
+});
+
+describe('Lost Signal: who may start one', () => {
+  const ls = (uid, variant) => startRun(uid, { mode: 'lostsignal', variant });
+
+  test('puzzle numbers count from the epoch', () => {
+    assert.equal(econ.lostsignalNumber(ECON.lostsignal.epoch), 1);
+    assert.equal(econ.lostsignalNumber(econ.shiftDay(ECON.lostsignal.epoch, 9)), 10);
+  });
+
+  test('free: today\'s puzzle once a day, and it does not use a play', async () => {
+    assert.equal((await ls('u1', 'lostsignal-daily')).r.status, 200);
+    const again = await ls('u1', 'lostsignal-daily');
+    assert.equal(again.r.status, 403); assert.equal(again.r.json.error, 'ls-daily');
+    assert.equal((await get('u1', 'me')).json.usage.used, 0);
+    for (let i = 0; i < ECON.gating.freePlaysPerDay; i++) assert.equal((await startRun('u1')).r.status, 200);
+    tick(13 * 3600 * 1000);                                          // past UTC midnight: a new puzzle
+    assert.equal((await ls('u1', 'lostsignal-daily')).r.status, 200);
+  });
+
+  test('replays, random countries and harder rules are for subscribers', async () => {
+    const r = await ls('u1', 'lostsignal-open');
+    assert.equal(r.r.status, 403); assert.equal(r.r.json.error, 'locked');
+    fake._players.get('u1').subscriber = true;
+    for (let i = 0; i < 4; i++) assert.equal((await ls('u1', 'lostsignal-open')).r.status, 200);
+  });
+
+  test('unknown variants are refused, and a Lost Signal run is never paid', async () => {
+    assert.equal((await ls('u1', 'lostsignal-weekly')).r.status, 400);
+    assert.equal((await ls('u1', null)).r.status, 400);
+    assert.equal(econ.runKindOk('lostsignal', 'lostsignal-daily'), true);
+    assert.equal(econ.runKindOk('classic', 'lostsignal-daily'), false);
+    const run = await ls('u1', 'lostsignal-daily');
+    const res = await post('u1', 'settle', { summary: H.summary({ runId: run.runId, ticket: run.ticket, mode: 'lostsignal', variant: 'lostsignal-daily' }) });
     assert.equal(res.status >= 400, true);
   });
 });

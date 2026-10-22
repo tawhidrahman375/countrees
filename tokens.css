@@ -19,7 +19,12 @@
   --correct-fill: #2E9266;   /* correct map and row fill, always with ink stroke */
   --wrong: #C2362C;          /* wrong / hazard: text and icons */
   --wrong-fill: #D9453B;     /* wrong map fill, always with ink stroke */
-  --dark-map: #0F1B25;       /* skin previews and the share-card banner */
+  --dark-map: #0F1B25;
+
+  /* Lost Signal: the colours a flag is read into. Each flag pixel goes to the nearest of these. */
+  --flag-red: #CE1126; --flag-blue: #0A3D91; --flag-sky: #75AADB; --flag-green: #00843D;
+  --flag-yellow: #FCD116; --flag-white: #FFFFFF; --flag-black: #121212; --flag-orange: #F77F00;
+       /* skin previews and the share-card banner */
 
   /* skin palettes. Hex lives here and nowhere else; SKINS_CONFIG refers to these by name. */
   --sk-saffron-1: #F29E1F; --sk-saffron-2: #FFE0A0;

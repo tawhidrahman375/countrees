@@ -207,7 +207,6 @@
   .colhead { grid-column: 3; min-width: 56px; text-align: right; font-size: var(--fs-12); letter-spacing: .04em; color: var(--ink-2); }
   ul.modelist { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--paper-300); }
   ul.modelist li { border-bottom: 1px solid var(--paper-300); }
-  div.moderow.soon { display: grid; grid-template-columns: 48px 1fr auto 64px; align-items: center; gap: var(--sp-4); padding: var(--sp-3) var(--sp-2); min-height: 72px; opacity: .65; cursor: default; }
   button.moderow { display: grid; grid-template-columns: 48px minmax(0, 1fr) auto 64px; align-items: center; gap: var(--sp-4); width: 100%; text-align: left; padding: var(--sp-3) var(--sp-2);
     min-height: 72px; background: transparent; border: 0; border-radius: var(--r-sm); font-weight: 400; }
   button.moderow::after { inset: 0; }
@@ -459,7 +458,7 @@
     #time { padding: var(--sp-1) var(--sp-3); min-width: 0; }
     #time b { font-size: var(--fs-20); }
     #coach { margin-top: var(--sp-1); }
-    button.moderow, div.moderow.soon, .grouphead { grid-template-columns: 40px minmax(0, 1fr) auto; }
+    button.moderow, .grouphead { grid-template-columns: 40px minmax(0, 1fr) auto; }
     .mtext .mt { flex-wrap: wrap; row-gap: 2px; }
     .best { min-width: 0; }
     button.moderow .playcue { display: none; }
@@ -694,10 +693,10 @@
   /* ------------------------------------------------------------
      Country Knockout: HUD and dock over the map, setup and final standing on a page
      ------------------------------------------------------------ */
-  #koHud { position: fixed; top: var(--sp-4); left: var(--sp-4); right: var(--sp-4); z-index: 6; pointer-events: none; }
-  #koHud .hudleft > * { pointer-events: auto; }
-  #koStat { padding: var(--sp-2) var(--sp-3); display: flex; align-items: center; gap: var(--sp-3); font-size: var(--fs-14); font-weight: 600; white-space: nowrap; }
-  #koStat .num { font-family: var(--font-num); font-variant-numeric: tabular-nums; }
+  #koHud, #lsHud { position: fixed; top: var(--sp-4); left: var(--sp-4); right: var(--sp-4); z-index: 6; pointer-events: none; }
+  #koHud .hudleft > *, #lsHud .hudleft > * { pointer-events: auto; }
+  #koStat, #lsStat { padding: var(--sp-2) var(--sp-3); display: flex; align-items: center; gap: var(--sp-3); font-size: var(--fs-14); font-weight: 600; white-space: nowrap; }
+  #koStat .num, #lsStat .num { font-family: var(--font-num); font-variant-numeric: tabular-nums; }
   #koStat .chip.tick { animation: tick var(--t-med) var(--ease); }
   #clickChip.ok .ic { color: var(--correct); }
   body.kopick canvas#c { cursor: pointer; }
@@ -726,13 +725,34 @@
   ul.runlist .koflag { width: 40px; height: 28px; flex: none; object-fit: cover; border: 1px solid var(--ink-3); border-radius: var(--r-sm); background: var(--paper-200); }
   ul.lineup .kocut { margin-left: auto; font-family: var(--font-num); font-weight: 700; color: var(--wrong); white-space: nowrap; }
   ul.lineup.kolist li { align-items: baseline; }
+  ul.lineup.kolist .n { width: auto; min-width: 40px; white-space: nowrap; }
   ul.lineup.kolist .nm { font-weight: 600; min-width: 0; }
   ul.lineup.kolist .nm small { display: block; font-weight: 400; font-size: var(--fs-14); color: var(--ink-2); }
   .kosub { margin: var(--sp-6) 0 var(--sp-2); }
   @media (max-width: 640px) {
-    #koHud { top: var(--sp-2); left: var(--sp-2); right: var(--sp-2); }
-    #koStat { gap: var(--sp-2); }
+    #koHud, #lsHud { top: var(--sp-2); left: var(--sp-2); right: var(--sp-2); }
+    #koStat, #lsStat { gap: var(--sp-2); }
   }
   @media (prefers-reduced-motion: reduce) {
     #koStat .chip.tick { animation: none; }
   }
+
+  /* ------------------------------------------------------------
+     Lost Signal: the clue list in the dock, the flag colour bar, the result card
+     ------------------------------------------------------------ */
+  #lsDock { gap: var(--sp-3); max-height: calc(100dvh - 120px); overflow-y: auto; }
+  #lsDock [hidden] { display: none; }
+  .lsclues { list-style: none; margin: 0; padding: 0; max-height: 34dvh; overflow-y: auto; border-top: 1px solid var(--paper-300); }
+  .lsclues li { display: flex; gap: var(--sp-3); align-items: flex-start; border-bottom: 1px solid var(--paper-300); padding: var(--sp-2) 0; }
+  .lsclues .n { flex: none; width: 24px; height: 24px; border: 1px solid var(--ink-3); border-radius: var(--r-pill); display: inline-flex; align-items: center; justify-content: center; font-family: var(--font-num); font-size: var(--fs-12); font-weight: 700; color: var(--ink-2); }
+  .lsclues li.new .n { background: var(--accent); color: var(--on-accent); border-color: var(--ink); }
+  .lsclues button.lsrow { flex: 1; min-height: 0; padding: 0; justify-content: flex-start; align-items: flex-start; gap: var(--sp-3); background: transparent; border-color: transparent; border-radius: var(--r-sm); text-align: left; font-weight: 400; }
+  .lsclues button.lsrow.on { background: var(--paper-200); }
+  .lstext { display: flex; flex-direction: column; gap: 2px; min-width: 0; font-size: var(--fs-16); font-weight: 600; }
+  .lstext small { font-size: var(--fs-12); font-weight: 400; color: var(--ink-2); }
+  .lsflag { display: flex; height: 28px; margin-top: var(--sp-2); border: 1px solid var(--ink); border-radius: var(--r-sm); overflow: hidden; width: min(100%, 360px); }
+  .lsflag span { display: flex; align-items: center; justify-content: center; min-width: 0; font-family: var(--font-num); font-size: var(--fs-12); font-weight: 700; }
+  .lsresult { display: flex; align-items: center; gap: var(--sp-4); }
+  .lsresult h2 { font-family: var(--font-display); font-size: var(--fs-28); letter-spacing: -0.02em; line-height: var(--lh-tight); }
+  .lsresult .koflag { flex: none; object-fit: cover; border: 1px solid var(--ink-3); border-radius: var(--r-sm); background: var(--paper-200); }
+  .lsverdict { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); font-weight: 600; margin: var(--sp-3) 0; }

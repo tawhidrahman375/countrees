@@ -26,9 +26,9 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700&family=Figtree:wght@400;600;700&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="tokens.css?v=34afcdfa">
+<link rel="stylesheet" href="tokens.css?v=b20df1c9">
 <link rel="stylesheet" href="site.css?v=223e9b4b">
-<link rel="stylesheet" href="game.css?v=368afbde">
+<link rel="stylesheet" href="game.css?v=3042bee0">
 </head>
 <body>
 <svg class="sprite" aria-hidden="true" focusable="false">
@@ -109,6 +109,23 @@
 <div id="koHud" hidden>
   <div class="hudleft"><div class="panel" id="koStat" role="status"></div><button id="koMenu" class="sm" aria-label="Leave this game">Menu</button></div>
 </div>
+<!-- Lost Signal: the puzzle is played on the map; setup is the #ls page -->
+<div id="lsHud" hidden>
+  <div class="hudleft"><div class="panel" id="lsStat" role="status"></div><button id="lsMenu" class="sm" aria-label="Leave this puzzle">Menu</button></div>
+</div>
+<div class="dock panel hidden" id="lsDock" role="region" aria-label="Lost Signal">
+  <div class="eyebrow" id="lsRound"></div>
+  <ol class="lsclues" id="lsClues" aria-live="polite"></ol>
+  <div id="lsPlay">
+    <div class="qrow">
+      <div class="acwrap"><input class="q" id="lsIn" placeholder="Type a country" aria-label="Your guess" autocomplete="off" spellcheck="false"><div class="ac up" id="lsAc"></div></div>
+      <button id="lsGo" class="primary">Guess</button>
+    </div>
+    <div class="qrow"><button id="lsNext" class="text">Reveal the next clue</button></div>
+    <div class="qline" id="lsMsg" role="status"></div>
+  </div>
+  <div id="lsDone" hidden></div>
+</div>
 <div class="dock panel hidden" id="koDock" role="region" aria-label="Country Knockout">
   <div class="eyebrow" id="koRound"></div>
   <p class="korule" id="koRule"></p>
@@ -162,7 +179,7 @@
         <div class="grouphead"><span class="eyebrow">Eliminate</span><span class="colhead">Last game</span></div>
         <ul class="modelist">
           <li><button class="moderow" id="m-knockout"><span class="modeglyph"><svg viewBox="0 0 32 32" aria-hidden="true"><path class="g-land" d="M3 10l7-5 3 8-4 10-6-3z"/><path class="g-wrong" d="M13 13l-3-8 9-2 4 8-4 9z"/><path class="g-land" d="M23 11l6 3-1 9-7 5-4-4z"/><path class="g-ink" d="M14 10l6 6M20 10l-6 6"/></svg></span><span class="mtext"><span class="mt">Country Knockout <span class="tag-default" id="koTag"></span></span><span class="md" id="md-knockout"></span></span><span class="best none" id="best-knockout"></span><span class="playcue">Play<svg class="ic" aria-hidden="true"><use href="#i-go"/></svg></span></button></li>
-          <li><div class="moderow soon" role="group" aria-label="Lost Signal, coming soon"><span class="modeglyph"><svg viewBox="0 0 32 32" aria-hidden="true"><path class="g-ink" d="M5 21a15 15 0 0 1 22 0M10 16.5a8 8 0 0 1 12 0"/><circle class="g-accent" cx="16" cy="24" r="2.5"/></svg></span><span class="mtext"><span class="mt">Lost Signal <span class="tag-default">Coming soon</span></span></span><span class="best none"></span><span class="playcue"></span></div></li>
+          <li><button class="moderow" id="m-lostsignal"><span class="modeglyph"><svg viewBox="0 0 32 32" aria-hidden="true"><path class="g-ink" d="M5 21a15 15 0 0 1 22 0M10 16.5a8 8 0 0 1 12 0"/><circle class="g-accent" cx="16" cy="24" r="2.5"/></svg></span><span class="mtext"><span class="mt">Lost Signal <span class="tag-default" id="lsTag"></span></span><span class="md" id="md-lostsignal"></span></span><span class="best none" id="best-lostsignal"></span><span class="playcue">Play<svg class="ic" aria-hidden="true"><use href="#i-go"/></svg></span></button></li>
         </ul>
         <div class="grouphead"><span class="eyebrow">Fly</span><span class="colhead">Personal best</span></div>
         <ul class="modelist" id="listFly">
@@ -250,6 +267,16 @@
       <button id="shareBack" class="text"><svg class="ic" aria-hidden="true"><use href="#i-back"/></svg>Back to results</button>
       <div id="shareMsg" role="status" aria-live="polite"></div>
     </div>
+  </div>
+</div>
+
+<!-- Lost Signal: setup -->
+<div class="page hidden" id="ls" role="dialog" aria-modal="true" aria-labelledby="lsTitle">
+  <div class="container">
+    <div class="topbar"><span class="wordmark">Countrees</span><button id="lsClose" class="text"><svg class="ic" aria-hidden="true"><use href="#i-back"/></svg>Back home</button></div>
+    <div class="eyebrow" id="lsKicker"></div>
+    <h1 class="pagetitle" id="lsTitle"></h1>
+    <div id="lsBody"></div>
   </div>
 </div>
 
@@ -380,13 +407,14 @@
 <script src="https://cdn.jsdelivr.net/npm/d3@7/dist/d3.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/topojson-client@3/dist/topojson-client.min.js"></script>
 <script src="data.js?v=6cdd3f0a"></script>
-<script src="knockout.js?v=1c092088"></script>
+<script src="lostsignal.js?v=64928a26"></script>
+<script src="knockout.js?v=a8944bfb"></script>
 <script src="site-config.js?v=2325a51b"></script>
 <script src="auth.js?v=371f2c37"></script>
 <script src="leaderboard.js?v=a5b71058"></script>
-<script src="player.js?v=3f264c35"></script>
+<script src="player.js?v=62ae3829"></script>
 <script src="site.js?v=a929e1f9"></script>
 <script src="analytics.js?v=d4a117e7"></script>
-<script src="game.js?v=eb7f6e2f"></script>
+<script src="game.js?v=be7e89d1"></script>
 </body>
 </html>

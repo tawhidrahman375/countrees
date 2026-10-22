@@ -22,13 +22,14 @@
   };
   const MODE_NAMES = { classic: 'Classic', all: 'All Countries', capital: 'Capital Dash', corridor: 'Corridor',
     mystery: 'Mystery Corridor', flag: 'Flag Finder', shape: 'Shape Guesser', border: 'Border Quiz', rank: 'Population Rank', daily: 'Daily run',
-    knockout: 'Country Knockout', 'knockout-daily': 'Country Knockout (daily)', 'knockout-open': 'Country Knockout (all continents)' };
+    knockout: 'Country Knockout', 'knockout-daily': 'Country Knockout (daily)', 'knockout-open': 'Country Knockout (all continents)',
+    lostsignal: 'Lost Signal', 'lostsignal-daily': 'Lost Signal (daily)', 'lostsignal-open': 'Lost Signal (replays)' };
   const FLY = new Set(['classic', 'all', 'capital', 'corridor', 'mystery']);      // you pilot the plane
   const isCorr = m => m === 'corridor' || m === 'mystery';                       // green target, red neighbours
   const canSprint = m => FLY.has(m) && (!isCorr(m) || m === 'corridor');         // Shift boost: every flying mode except Mystery Corridor
   const CLUE_TIMES = [8, 17, 26];                                                // seconds until each Mystery Corridor clue appears
   const CLUE_BONUS = [400, 300, 180, 60];                                        // score for reaching it with 0..3 clues showing
-  const FREECAM = new Set(['flag', 'border', 'knockout']);  // you pan the map yourself
+  const FREECAM = new Set(['flag', 'border', 'knockout', 'lostsignal']);  // you pan the map yourself
   const BACKDROP = new Set(['shape', 'rank']);              // dark panel over a drifting map
   const LIMITS = { border: 60, corridor: 30, mystery: 45 };              // seconds per round (fixed-clock modes). All Countries and Sudden Death set their own, see RUN_CONFIG
   const HELP = {
@@ -275,7 +276,7 @@
   }
   let chipTimer = 0;
   function showChip(x, y, name, note, ok) {
-    const c = $('clickChip'); c.innerHTML = ICON(ok ? 'check' : 'cross') + esc(name) + `<small>${note}</small>`; c.classList.toggle('ok', !!ok);
+    const c = $('clickChip'); c.innerHTML = (ok === null ? '' : ICON(ok ? 'check' : 'cross')) + esc(name) + `<small>${note}</small>`; c.classList.toggle('ok', !!ok);
     c.style.left = Math.min(cw - 96, Math.max(96, x)) + 'px'; c.style.top = Math.max(160, y) + 'px';
     c.classList.add('show'); clearTimeout(chipTimer); chipTimer = setTimeout(hideChip, 1600);
   }
@@ -324,7 +325,7 @@
   const perRoundClock = m => m === 'all' || m === 'capital' || (m === 'corridor' && isSD());     // clock length is set per round, not per mode
   const limitFor = m => perRoundClock(m) ? roundLimit : (LIMITS[m] || 0);
   const persists = () => !!(variant && variant.persist && rs && !daily);
-  const isFreeCam = () => FREECAM.has(mode) && (state === 'playing' || state === 'success');
+  const isFreeCam = () => FREECAM.has(mode) && (state === 'playing' || state === 'success' || (state === 'done' && !!ls));
 
   // ---------- load ----------
   async function loadWorld() {
@@ -1241,6 +1242,7 @@
 
   function onMapClick(sx, sy) {
     if (ko && state === 'playing') return koTap(sx, sy);
+    if (ls) return lsTap(sx, sy);
     if (state !== 'playing' || mode !== 'flag') return;
     const f = featureAt(sx, sy);
     if (!f) return;
@@ -1913,7 +1915,7 @@
   }
 
   function showMenu() {
-    koReset();
+    koReset(); lsReset();
     state = 'menu'; daily = null;
     hideUIs(); endDrag();
     document.body.classList.remove('freecam', 'limited');
@@ -2876,7 +2878,7 @@
   }
   // a "Subscribers" tag on every locked mode on the home screen
   function refreshLocks() {
-    koRefreshRow();
+    koRefreshRow(); lsRefreshRow();
     const sub = isSubscriber();
     for (const r of MENU_ROWS) {
       const mt = $('m-' + r.id).querySelector('.mt'); let tag = mt.querySelector('.tag-locked');
@@ -2974,14 +2976,15 @@
     paywallOpener = document.activeElement;
     track('paywall_hit', { mode: key || null });
     const u = (g && g.usage) || USAGE, name = key ? keyName(key) : '';
-    const koKey = key && key.indexOf('knockout') === 0;
-    $('pwTitle').textContent = reason === 'ko-daily' ? "Today's free Knockout is used" : koKey && reason === 'locked' ? 'Every continent is for subscribers' : reason === 'limit' ? "Today's free plays are used" : reason === 'locked' ? `${name} is for subscribers` : reason === 'offline' ? "You're offline" : 'Go unlimited';
-    $('pwLead').textContent = reason === 'offline' ? "Subscriber modes can't start without a connection." : (reason === 'ko-daily' || koKey) ?
+    const koKey = key && key.indexOf('knockout') === 0, lsKey = key && key.indexOf('lostsignal') === 0;
+    $('pwTitle').textContent = reason === 'ko-daily' ? "Today's free Knockout is used" : reason === 'ls-daily' ? "Today's free puzzle is used" : lsKey && reason === 'locked' ? 'Replays are for subscribers' : koKey && reason === 'locked' ? 'Every continent is for subscribers' : reason === 'limit' ? "Today's free plays are used" : reason === 'locked' ? `${name} is for subscribers` : reason === 'offline' ? "You're offline" : 'Go unlimited';
+    $('pwLead').textContent = reason === 'offline' ? "Subscriber modes can't start without a connection." : (reason === 'ls-daily' || lsKey) ?
+      'Free players get one Lost Signal puzzle a day. Subscribers get unlimited replays, harder difficulty and every region, and get the premium skins.' : (reason === 'ko-daily' || koKey) ?
       'Free players get one Country Knockout a day, on the continent of the day. Subscribers play every continent with harder rules and no daily limit, and get the premium skins.' :
       `Free accounts and guests get ${GATE.freePlaysPerDay} plays a day, and the free modes. Subscribers play every mode with no daily limit, and get the premium skins.`;
     $('pwModes').textContent = `Subscriber modes: ${GATE.lockedBoards.map(keyName).join(', ')}.`;
     const box = $('pwUsage');
-    if (u && !u.subscriber && u.limit != null && !koKey) {
+    if (u && !u.subscriber && u.limit != null && !koKey && !lsKey) {
       const at = new Date(u.resetsAt).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
       box.hidden = false;
       box.innerHTML = `<div class="eyebrow">Plays today</div><div><b>${u.used} of ${u.limit}</b></div><div class="small muted">Resets at ${esc(at)} your time, which is midnight UTC. ${u.source === 'device' ? 'Guest plays are counted on this device.' : 'Counted on your account.'}</div>`;
@@ -3144,7 +3147,8 @@
       for (const c of g.coordinates) { const poly = { type: 'Polygon', coordinates: c }, a = d3.geoArea(poly); if (a > ba) { ba = a; best = poly; } }
       g = best;
     }
-    return (f.kc = { cen: geoPath.centroid({ type: 'Feature', geometry: g }) });
+    const feat = { type: 'Feature', geometry: g };
+    return (f.kc = { cen: geoPath.centroid(feat), bounds: geoPath.bounds(feat) });
   }
 
   // one facts row per playable country of the continent, from the same catalog and map shapes the other modes use
@@ -3487,6 +3491,375 @@
   $('koClose').onclick = () => showMenu();
   $('m-knockout').onclick = koOpenSetup;
 
+  // ============================================================
+  // LOST SIGNAL. A mystery country, and clues that arrive one at a time. Guess whenever you like: the fewer clues you need, the better the rating.
+  // Not scored, paid or ranked: the economy (player.js) only decides who may start one. The puzzle engine is lostsignal.js (window.LostSignal); the numbers
+  // behind the puzzles (clue counts, ratings, circle sizes) are LostSignal.CONFIG. LS_UI holds the numbers for the screens.
+  // ============================================================
+  const LSG = window.LostSignal, LSC = LSG.CONFIG;
+  const LS_UI = {
+    flagPalette: [['red', 'red'], ['blue', 'blue'], ['sky', 'light blue'], ['green', 'green'], ['yellow', 'yellow'], ['white', 'white'], ['black', 'black'], ['orange', 'orange']],   // token suffix (--flag-*), name shown
+    flagSample: 80, flagTimeoutMs: 3000,             // flag image width read for its colours, and how long to wait for it
+    fit: 0.7,                                        // how much of the free area a highlighted clue fills
+    margin: { top: 96, topSmall: 132, side: 24, sideSmall: 12, dockGap: 16 },
+    labelPx: 13,                                     // names drawn on highlighted countries, in screen px
+    circleAlpha: 0.22,
+    sonar: { startMs: 700, zoomS: 2.6, pulses: 3, pulseS: 0.9, reach: 0.42, ringW: 3, resultMs: 3400 },   // pause before the first ping, seconds the camera takes to close in, pings, seconds a ping takes to fade, fraction of the screen a ping reaches, when the result card appears
+    worldFit: 0.92, maxZoomOut: 1.12
+  };
+  let ls = null;                                     // null when Lost Signal is not on screen
+  let lsSel = { kind: 'daily', tier: 'standard', region: '' };
+  let lsStarting = false, lsFactsCache = null, lsAC = null;
+  const lsPtsCache = new Map();
+
+  const lsDay = () => Econ.utcDay(Date.now());
+  const lsRegions = () => ECON.continents;
+  const lsLast = () => { try { return Econ.lostsignalLast.get(); } catch (e) { return null; } };
+  const lsPageIsOpen = () => !$('ls').classList.contains('hidden');
+  const lsRating = n => LSG.ratingFor(n);
+
+  // one facts row per playable country, from the same catalog and map shapes the other modes use
+  function lsFacts() {
+    if (lsFactsCache) return lsFactsCache;
+    const rows = [];
+    for (const [code, f] of CATALOG.byCode) {
+      const d = dataRowOf(f); if (!d) continue;
+      const cen = koMain(f).cen;
+      rows.push({ code, f, name: d.n, ct: d.ct, sr: d.sr || '', capital: d.c || '', pop: d.p || 0, area: f.area * KO_UI.earthKm * KO_UI.earthKm,
+        borders: (d.b || []).filter(k => CATALOG.byCode.has(k)), lat: 90 - cen[1] / K, lon: cen[0] / K - 180, coast: window.Knockout.COAST[code] == null ? null : window.Knockout.COAST[code] });
+    }
+    return (lsFactsCache = rows);
+  }
+
+  // the outline of a country as points no more than ~0.7 degrees apart, so a circle that only clips a border still counts as having land inside
+  function lsPoints(f) {
+    if (lsPtsCache.has(f)) return lsPtsCache.get(f);
+    const pts = [], g = f.geometry, polys = g.type === 'MultiPolygon' ? g.coordinates : [g.coordinates];
+    for (const poly of polys) for (const ring of poly) for (let i = 1; i < ring.length; i++) {
+      const a = ring[i - 1], b = ring[i], n = Math.max(1, Math.ceil(Math.max(Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1])) / 0.7));
+      for (let k = 0; k < n; k++) pts.push([a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n]);
+    }
+    lsPtsCache.set(f, pts);
+    return pts;
+  }
+  function lsLandIn(code, lat, lon, km) {
+    const f = CATALOG.byCode.get(code), c = [lon, lat], r = km / KO_UI.earthKm;
+    if (d3.geoContains(f, c)) return true;
+    return lsPoints(f).some(p => d3.geoDistance(p, c) < r);
+  }
+
+  // The flag's colours, read from the flag image the game already shows: each pixel goes to the nearest colour in the --flag-* palette.
+  // Returns [ { name, pct } ] biggest first, or null when the image cannot be read.
+  function lsFlag(d) {
+    return new Promise(resolve => {
+      const img = new Image(), done = v => { clearTimeout(timer); resolve(v); }, timer = setTimeout(() => done(null), LS_UI.flagTimeoutMs);
+      img.crossOrigin = 'anonymous';
+      img.onerror = () => done(null);
+      img.onload = () => {
+        try {
+          const w = img.naturalWidth, h = img.naturalHeight, cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+          const g = cv.getContext('2d'); g.drawImage(img, 0, 0);
+          const px = g.getImageData(0, 0, w, h).data, pal = LS_UI.flagPalette.map(([k, name]) => ({ name, rgb: tokRgb('flag-' + k), n: 0 }));
+          let total = 0;
+          for (let i = 0; i < px.length; i += 4) {
+            if (px[i + 3] < 128) continue;
+            let best = 0, bd = Infinity;
+            for (let j = 0; j < pal.length; j++) { const c = pal[j].rgb, dr = px[i] - c[0], dg = px[i + 1] - c[1], db = px[i + 2] - c[2], dd = dr * dr * 0.3 + dg * dg * 0.59 + db * db * 0.11; if (dd < bd) { bd = dd; best = j; } }
+            pal[best].n++; total++;
+          }
+          const keep = pal.filter(p => total && p.n / total * 100 >= LSC.flag.minPct).sort((a, b) => b.n - a.n);
+          const sum = keep.reduce((s, p) => s + p.n, 0);
+          if (!keep.length) return done(null);
+          const out = keep.map(p => ({ name: p.name, pct: Math.round(p.n / sum * 100) }));
+          out[0].pct += 100 - out.reduce((s, p) => s + p.pct, 0);
+          done(out);
+        } catch (e) { done(null); }
+      };
+      img.src = flagUrl(d, LS_UI.flagSample);
+    });
+  }
+
+  // ----- the home row -----
+  function lsRefreshRow() {
+    const last = lsLast(), best = $('best-lostsignal'), tag = $('lsTag');
+    $('md-lostsignal').textContent = 'A mystery country, the same for everyone today. Clues arrive one at a time. Guess when you like: fewer clues, better rating.';
+    tag.hidden = isSubscriber(); tag.textContent = '1 free a day';
+    if (last) { best.textContent = last.solved ? last.rating : 'Signal lost'; best.classList.remove('none'); }
+    else { best.innerHTML = '<span aria-hidden="true">–</span><span class="sr">Not played yet</span>'; best.classList.add('none'); }
+  }
+
+  // ----- the setup page -----
+  function lsOpenSetup() {
+    if (!CATALOG.byCode.size) return;
+    lsReset(); koReset();
+    if (!isSubscriber()) lsSel = { kind: 'daily', tier: 'standard', region: '' };
+    $('menu').classList.add('hidden');
+    state = 'menu';
+    lsRenderSetup();
+    $('ls').classList.remove('hidden');
+    $('ls').scrollTop = 0;
+    $('lsStart').focus();
+  }
+  function lsRenderSetup() {
+    const sub = isSubscriber(), day = lsDay(), last = lsLast(), T = LSC.tiers[lsSel.tier];
+    $('lsKicker').textContent = lsSel.kind === 'daily' ? `Lost Signal · Puzzle ${Econ.lostsignalNumber(day)}` : 'Lost Signal · Random country';
+    $('lsTitle').textContent = 'Find the lost signal.';
+    const lock = ICON('lock') + 'Subscribers';
+    const btn = (attr, val, pressed, name, meta, open) => { const sm = open ? meta : lock; return `<button type="button" class="kobtn${open ? '' : ' locked'}" data-${attr}="${val}" aria-pressed="${pressed}"><span>${name}</span>${sm ? `<small>${sm}</small>` : ''}</button>`; };
+    const kinds = btn('kind', 'daily', lsSel.kind === 'daily', 'Daily puzzle', 'Same for everyone', true) + btn('kind', 'open', lsSel.kind === 'open', 'Random country', 'Play as often as you like', sub);
+    const tiers = btn('tier', 'standard', lsSel.tier === 'standard', 'Standard', `${LSC.tiers.standard.clues} clues, well-known countries`, true) + btn('tier', 'hard', lsSel.tier === 'hard', 'Harder', `${LSC.tiers.hard.clues} clues, any country`, sub);
+    const regions = btn('region', '', lsSel.region === '', 'All regions', 'Anywhere in the world', true) + lsRegions().map(r => btn('region', r, lsSel.region === r, r, '', sub)).join('');
+    const ladder = LSC.rating.map((r, i, a) => { const from = i ? a[i - 1].max + 1 : 1, label = r.max === Infinity ? from + '+' : from === r.max ? String(from) : from + '-' + r.max; return `<li><span class="n">${label}</span><span class="nm">${r.name}</span></li>`; }).join('');
+    const played = last && last.day === day && last.daily;
+    $('lsBody').innerHTML = `
+      <p class="lead">A mystery country${lsSel.kind === 'daily' ? ', the same for everyone today' : ''}. Clues arrive one at a time. Guess whenever you like: a wrong guess costs you the next clue, and the fewer clues you need, the better your rating.</p>
+      <div class="kofield"><div class="eyebrow" id="lsKindLabel">Puzzle</div><div class="kopick" id="lsKinds" role="group" aria-labelledby="lsKindLabel">${kinds}</div></div>
+      <div class="kofield"><div class="eyebrow" id="lsTierLabel">Difficulty</div><div class="kopick" id="lsTiers" role="group" aria-labelledby="lsTierLabel">${tiers}</div></div>
+      ${lsSel.kind === 'open' ? `<div class="kofield"><div class="eyebrow" id="lsRegionLabel">Region</div><div class="kopick" id="lsRegions" role="group" aria-labelledby="lsRegionLabel">${regions}</div></div>` : ''}
+      <div class="kofield"><div class="eyebrow">Ratings</div><ul class="lineup kolist" aria-label="Ratings by clues used">${ladder}</ul></div>
+      <div class="btns koaction"><button type="button" id="lsStart" class="primary big">Start listening</button></div>
+      <p class="small muted kofield" id="lsAccess">${sub ? 'Subscriber: random countries, harder difficulty, every region, and as many puzzles as you like.' : `Free: one puzzle a day, and it is the daily puzzle. Subscribers get unlimited replays, harder difficulty and every region.${played ? ` Today you got ${esc(last.solved ? last.rating : 'Signal lost')}.` : ''}`}</p>
+      ${sub ? '' : '<div class="btns koperks"><button type="button" id="lsPerks" class="text">See subscriber perks</button></div>'}`;
+    const pick = (id, attr, key) => { $(id).onclick = e => {
+      const b = e.target.closest('[data-' + attr + ']'); if (!b) return;
+      const allowed = sub || (attr === 'kind' && b.dataset.kind === 'daily') || (attr === 'tier' && b.dataset.tier === 'standard') || (attr === 'region' && b.dataset.region === '');
+      if (!allowed) return showPaywall('locked', null, 'lostsignal-open');
+      lsSel[key] = b.dataset[attr]; if (attr === 'kind' && lsSel.kind === 'daily') { lsSel.tier = 'standard'; lsSel.region = ''; }
+      lsRenderSetup(); const on = $(id) && $(id).querySelector('[aria-pressed="true"]'); if (on) on.focus();
+    }; };
+    pick('lsKinds', 'kind', 'kind'); pick('lsTiers', 'tier', 'tier'); if ($('lsRegions')) pick('lsRegions', 'region', 'region');
+    $('lsStart').onclick = lsRequestStart;
+    if ($('lsPerks')) $('lsPerks').onclick = () => showPaywall('upgrade');
+  }
+
+  // A puzzle only starts once PlayerBackend.startRun says yes (free: today's puzzle, once a UTC day; subscribers: anything).
+  function lsRequestStart() {
+    if (lsStarting) return;
+    const sub = isSubscriber(), kind = sub ? lsSel.kind : 'daily', tier = sub && kind === 'open' ? lsSel.tier : 'standard', vk = sub && kind === 'open' ? 'lostsignal-open' : 'lostsignal-daily', btn = $('lsStart');
+    lsStarting = true; setBusy(btn, true);
+    PB.startRun({ mode: 'lostsignal', variant: vk, daily: false, runId: newRunId() })
+      .then(g => {
+        if (!g.ok) { lsStarting = false; setBusy(btn, false); return showPaywall(g.reason, g, g.reason === 'ls-daily' ? 'lostsignal-daily' : vk); }
+        return lsBegin(vk, kind, tier, kind === 'open' ? lsSel.region : '').then(() => { lsStarting = false; setBusy(btn, false); refreshUsage(); });
+      })
+      .catch(e => { lsStarting = false; setBusy(btn, false); console.error(e); setMapStatus("Couldn't start a puzzle. Check your connection and try again.", true); });
+  }
+
+  // ----- playing -----
+  async function lsBegin(vk, kind, tier, region) {
+    const facts = lsFacts(), isDaily = kind === 'daily', day = lsDay();
+    let target, puzzle;
+    try {
+      target = LSG.pickTarget(facts, tier, isDaily ? day : null, isDaily ? null : region || null);
+      const flag = await lsFlag(dataRowOf(target.f));
+      puzzle = LSG.build(facts, target, tier, isDaily ? LSG.seeded('lostsignal-clues:' + day) : Math.random, { landIn: lsLandIn, flag });
+    } catch (e) { console.error(e); showMenu(); setMapStatus("Couldn't build a puzzle. Reload the page to try again.", true); return; }
+    ls = { vk, daily: isDaily, day, tier, region, target, puzzle, n: 1, total: puzzle.clues.length, guesses: [], phase: 'play', solved: false, focus: -1, circles: new Map(), worldVis: 0, sonarAt: 0, timers: [] };
+    if (lsVisual(puzzle.clues[0])) ls.focus = 0;
+    mode = 'lostsignal'; koReset(); daily = null;
+    variant = null; rs = null;
+    completed = new Map(); missedMap = new Map(); wrongFlash.clear(); hiF = null; ringHint = null;
+    state = 'playing';
+    track('game_started', { mode: vk, tier, region: region || null });
+    document.body.classList.add('freecam');
+    $('ls').classList.add('hidden'); $('menu').classList.add('hidden'); $('end').classList.add('hidden'); $('hud').hidden = true;
+    $('lsHud').hidden = false;
+    lsFrame(true);
+    lsRender();
+  }
+
+  // frame the map: the whole world, or what a clue highlights, in the space between the HUD and the dock
+  function lsFree() {
+    const M = LS_UI.margin, small = cw < 700, dock = $('lsDock').getBoundingClientRect(), top = small ? M.topSmall : M.top, side = small ? M.sideSmall : M.side;
+    const bottom = $('lsDock').classList.contains('hidden') ? 0 : ch - dock.top + M.dockGap;
+    return { top, side, freeW: Math.max(120, cw - side * 2), freeH: Math.max(120, ch - top - bottom) };
+  }
+  function lsFit(x0, x1, y0, y1, fit) {
+    const F = lsFree(), bw = Math.max(40, x1 - x0), bh = Math.max(40, y1 - y0), scale = Math.min(F.freeW / bw, F.freeH / bh) * fit;
+    const vis = Math.min(2400, Math.max(220, Math.max(ch, cw * 9 / 16) / scale)), real = Math.max(ch, cw * 9 / 16) / vis;
+    return { vis, x: (x0 + x1) / 2, y: (y0 + y1) / 2 + (ch / 2 - (F.top + F.freeH / 2)) / real };
+  }
+  function lsBoundsOf(codes) {
+    const pts = [], by = ls.byCode || (ls.byCode = new Map(lsFacts().map(r => [r.code, r])));
+    for (const c of codes) { const b = koMain(by.get(c).f).bounds, ref = koMain(by.get(codes[0]).f).cen[0]; pts.push([ref + wrapDX(b[0][0] - ref), b[0][1]], [ref + wrapDX(b[1][0] - ref), b[1][1]]); }
+    return [Math.min(...pts.map(p => p[0])), Math.max(...pts.map(p => p[0])), Math.min(...pts.map(p => p[1])), Math.max(...pts.map(p => p[1]))];
+  }
+  function lsFrame(jump, clueIx) {
+    if (!ls) return;
+    let g;
+    const clue = clueIx != null && clueIx >= 0 ? ls.puzzle.clues[clueIx] : null;
+    if (clue && clue.show && clue.show.codes) { const [a, b, c, d] = lsBoundsOf(clue.show.codes); g = lsFit(a, b, c, d, LS_UI.fit); }
+    else if (clue && clue.show && clue.show.circle) {
+      const k = clue.show.circle, r = k.km / KO_UI.earthKm * 180 * K, cx = (k.lon + 180) * K, cy = (90 - k.lat) * K;
+      g = lsFit(cx - r * 1.3, cx + r * 1.3, cy - r, cy + r, LS_UI.fit);
+    } else g = lsFit(0, W, 0, H, LS_UI.worldFit);
+    if (!clue) ls.worldVis = g.vis;
+    visHT = g.vis;
+    if (jump) { visH = g.vis; cam.x = g.x; cam.y = g.y; camGoal = null; } else camGoal = { x: g.x, y: g.y, t: 1.4 };
+  }
+  addEventListener('resize', () => { if (ls && ls.phase === 'play') lsFrame(true, ls.focus); });
+  const lsMaxVis = () => Math.max(1000, ls ? ls.worldVis * LS_UI.maxZoomOut : 0);
+
+  // the dock: the clues so far, the guess box, the next-clue button
+  const lsVisual = c => !!(c.show && (c.show.codes || c.show.circle));
+  function lsClueEl(c, i) {
+    const li = document.createElement('li');
+    li.className = i === ls.n - 1 ? 'new' : '';
+    const n = document.createElement('span'); n.className = 'n'; n.textContent = i + 1;
+    const body = document.createElement('div'); body.className = 'lstext';
+    const t = document.createElement('span'); t.textContent = c.text; body.appendChild(t);
+    if (c.note) { const s = document.createElement('small'); s.textContent = c.note; body.appendChild(s); }
+    if (c.show && c.show.flag) {
+      const bar = document.createElement('div'); bar.className = 'lsflag'; bar.setAttribute('role', 'img');
+      bar.setAttribute('aria-label', c.show.flag.map(p => `${p.name} ${p.pct} percent`).join(', '));
+      for (const p of c.show.flag) {
+        const seg = document.createElement('span'), key = LS_UI.flagPalette.find(x => x[1] === p.name)[0], rgb = tokRgb('flag-' + key);
+        seg.style.flexGrow = p.pct; seg.style.background = `rgb(${rgb[0]}, ${rgb[1]}, ${rgb[2]})`;
+        seg.style.color = rgb[0] * 0.3 + rgb[1] * 0.59 + rgb[2] * 0.11 > 140 ? C.ink : C.paper100;
+        seg.textContent = p.pct >= 8 ? p.pct + '%' : ''; seg.title = `${p.name} ${p.pct}%`;
+        bar.appendChild(seg);
+      }
+      body.appendChild(bar);
+    }
+    if (lsVisual(c)) {
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'lsrow' + (i === ls.focus ? ' on' : ''); b.setAttribute('aria-pressed', i === ls.focus);
+      b.setAttribute('aria-label', `Clue ${i + 1}: ${c.text} Show on the map.`);
+      b.appendChild(n); b.appendChild(body); li.appendChild(b);
+      b.onclick = () => { ls.focus = i; lsRender(true); lsFrame(false, i); };
+    } else { li.appendChild(n); li.appendChild(body); }
+    return li;
+  }
+  function lsRender(keepScroll) {
+    const P = ls.puzzle, list = $('lsClues'), top = list.scrollTop;
+    $('lsDock').classList.remove('hidden');
+    $('lsRound').textContent = `Clue ${ls.n} of ${ls.total} · ${lsRating(ls.n)} if you get it now`;
+    list.innerHTML = '';
+    P.clues.slice(0, ls.n).forEach((c, i) => list.appendChild(lsClueEl(c, i)));
+    list.scrollTop = keepScroll ? top : list.scrollHeight;
+    $('lsStat').innerHTML = `<span>Clue <span class="num">${ls.n}/${ls.total}</span></span><span class="chip">${esc(lsRating(ls.n))}</span>`;
+    $('lsNext').disabled = ls.n >= ls.total;
+    $('lsNext').textContent = ls.n >= ls.total ? 'No more clues' : 'Reveal the next clue';
+    $('lsPlay').hidden = false; $('lsDone').hidden = true; list.hidden = false;
+    requestAnimationFrame(() => { if (ls && ls.phase === 'play') lsFrame(false, ls.focus); });
+  }
+  function lsRevealNext(why) {
+    if (ls.n >= ls.total) return;
+    ls.n += 1;
+    const c = ls.puzzle.clues[ls.n - 1];
+    if (lsVisual(c)) ls.focus = ls.n - 1;
+    lsRender();
+    $('lsIn').focus();
+    if (why) $('lsMsg').textContent = why;
+  }
+
+  function lsMsg(text, bad) { const m = $('lsMsg'); m.className = 'qline' + (bad ? ' err' : ''); m.innerHTML = (bad ? ICON('alert') : '') + esc(text); }
+  function lsSubmit(text) {
+    if (!ls || ls.phase !== 'play') return;
+    const d = matchCountry(text), inp = $('lsIn');
+    const bad = m => { inp.classList.remove('shake'); void inp.offsetWidth; inp.classList.add('shake'); lsMsg(m, true); inp.setAttribute('aria-invalid', 'true'); lsAC.refresh(true); };
+    if (!d) return bad("That isn't a country on our list. Pick one of the suggestions.");
+    if (ls.guesses.includes(d.k)) return bad(`${d.n} is already crossed off.`);
+    inp.removeAttribute('aria-invalid'); lsAC.clear();
+    if (d.k === ls.target.code) return lsFinish(true);
+    ls.guesses.push(d.k);
+    if (ls.n >= ls.total) return lsFinish(false);
+    lsRevealNext(`${d.n} isn't it. Clue ${ls.n + 1} unlocked.`);
+  }
+
+  // ----- the reveal: sonar pings from the country while the camera closes in, then the result card -----
+  function lsFinish(solved) {
+    ls.phase = 'done'; ls.solved = solved; state = 'done';
+    $('lsClues').hidden = true; $('lsPlay').hidden = true;
+    const rating = solved ? lsRating(ls.n) : null, calm = prefersReduced(), S = LS_UI.sonar;
+    $('lsRound').textContent = solved ? 'Signal located' : 'Signal lost';
+    $('lsStat').innerHTML = `<span>${solved ? `Found in <span class="num">${ls.n}</span> ${ls.n === 1 ? 'clue' : 'clues'}` : 'Out of clues'}</span>` + (rating ? `<span class="chip">${esc(rating)}</span>` : '');
+    Econ.lostsignalLast.set({ day: ls.day, daily: ls.daily, solved, clues: ls.n, rating, tier: ls.tier, at: Date.now() });
+    track('lostsignal_finished', { solved, clues: ls.n, tier: ls.tier, daily: ls.daily });
+    const g = (() => { const [a, b, c, d] = lsBoundsOf([ls.target.code]); return lsFit(a, b, c, d, 0.55); })();
+    ls.sonarAt = calm ? 0 : performance.now();
+    if (calm) { visHT = visH = g.vis; cam.x = g.x; cam.y = g.y; camGoal = null; }
+    else ls.timers.push(setTimeout(() => { if (!ls) return; visHT = g.vis; camGoal = { x: g.x, y: g.y, t: S.zoomS }; }, S.startMs));
+    ls.timers.push(setTimeout(() => { if (ls) lsResult(rating); }, calm ? 0 : S.resultMs));
+  }
+  function lsResult(rating) {
+    const t = ls.target, d = dataRowOf(t.f), n = ls.n;
+    $('lsRound').textContent = ls.solved ? 'Signal located' : 'Signal lost';
+    const num = ls.daily ? `Lost Signal ${Econ.lostsignalNumber(ls.day)}` : 'Lost Signal';
+    const sub = isSubscriber(), next = ls.daily ? 'Tomorrow brings a new puzzle.' : '';
+    $('lsDone').hidden = false;
+    $('lsDone').innerHTML = `
+      <div class="lsresult">${d ? `<img class="koflag lsbig" src="${flagUrl(d, 80)}" srcset="${flagUrl(d, 160)} 2x" alt="" width="80" height="53">` : ''}
+        <div><h2>${esc(t.name)}</h2><p class="small muted">Capital: ${esc(t.capital)}</p></div></div>
+      <p class="lsverdict">${ls.solved ? `<span class="chip">${esc(rating)}</span> found in ${plural(n, 'clue', 'clues')}.` : 'The signal was lost. It was ' + esc(t.name) + '.'} ${esc(next)}</p>
+      <div class="btns">
+        ${sub ? '<button type="button" id="lsAgain" class="primary">Play again</button>' : '<button type="button" id="lsPerks2" class="primary">See subscriber perks</button>'}
+        <button type="button" id="lsCopy">${ICON('copy')}<span>Copy result</span></button>
+        <button type="button" id="lsHome" class="text">Back home</button>
+      </div><div class="savemsg" id="lsDoneMsg" role="status" aria-live="polite"></div>`;
+    if ($('lsAgain')) $('lsAgain').onclick = () => lsOpenSetup();
+    if ($('lsPerks2')) $('lsPerks2').onclick = () => showPaywall('upgrade');
+    $('lsHome').onclick = () => showMenu();
+    $('lsCopy').onclick = async () => {
+      const txt = `${num}: ${ls.solved ? `${rating}, ${plural(n, 'clue', 'clues')}` : 'signal lost'}. ${shareUrl()}`.trim();
+      setStatus($('lsDoneMsg'), (await copyText(txt)) ? 'Copied.' : "Couldn't copy. Try again.", false);
+    };
+    requestAnimationFrame(() => { if (ls && ls.phase === 'done') { const gl = lsFitDone(); camGoal = { x: gl.x, y: gl.y, t: 0.8 }; visHT = gl.vis; } });
+    ($('lsAgain') || $('lsPerks2')).focus({ preventScroll: true });
+  }
+  function lsFitDone() { const [a, b, c, d] = lsBoundsOf([ls.target.code]); return lsFit(a, b, c, d, 0.55); }
+
+  // tap a country: its name
+  function lsTap(sx, sy) {
+    const f = featureAt(sx, sy);
+    if (!f) return hideChip();
+    showChip(sx, sy, f.d ? f.d.n : f.label, '', null);
+  }
+
+  // drawn by draw(): highlights and circle for the clue being shown, the target and the sonar after the reveal
+  function lsPaint(s, stateFill) {
+    if (ls.phase === 'done') { stateFill(ls.target.f, ls.solved ? C.correctFill : C.accent, 1); return; }
+    const c = ls.focus >= 0 ? ls.puzzle.clues[ls.focus] : null;
+    if (!c || !c.show) return;
+    if (c.show.codes) {
+      const by = ls.byCode || (ls.byCode = new Map(lsFacts().map(r => [r.code, r])));
+      for (const code of c.show.codes) stateFill(by.get(code).f, C.accent, 0.6);
+      ctx.globalAlpha = 1; ctx.font = `700 ${LS_UI.labelPx / s}px Figtree, Arial, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+      for (const code of c.show.codes) { const f = by.get(code).f, p = koMain(f).cen, name = f.d ? f.d.n : f.label; ctx.lineWidth = 4 / s; ctx.strokeStyle = C.paper100; ctx.strokeText(name, p[0], p[1]); ctx.fillStyle = C.ink; ctx.fillText(name, p[0], p[1]); }
+    } else if (c.show.circle) {
+      const k = c.show.circle;
+      let path = ls.circles.get(ls.focus);
+      if (!path) { path = new Path2D(geoPath(d3.geoCircle().center([k.lon, k.lat]).radius(k.km / KO_UI.earthKm * 180 / Math.PI)())); ls.circles.set(ls.focus, path); }
+      ctx.globalAlpha = LS_UI.circleAlpha; ctx.fillStyle = k.has ? C.correctFill : C.wrongFill; ctx.fill(path);
+      ctx.globalAlpha = 1; ctx.lineWidth = 3 / s; ctx.strokeStyle = k.has ? C.correct : C.wrong; if (!k.has) ctx.setLineDash([12 / s, 8 / s]); ctx.stroke(path); ctx.setLineDash([]);
+      const cx = (k.lon + 180) * K, cy = (90 - k.lat) * K; ctx.fillStyle = C.ink; ctx.beginPath(); ctx.arc(cx, cy, 3 / s, 0, 7); ctx.fill();
+    }
+  }
+  function lsSonar(toScr) {
+    const S = LS_UI.sonar, t = (performance.now() - ls.sonarAt) / 1000 - S.startMs / 1000;
+    if (!ls.sonarAt || t < 0) return;
+    const c = koMain(ls.target.f).cen, [x, y] = toScr(cam.x + wrapDX(c[0] - cam.x), c[1]), life = S.pulseS * 1.6, maxR = Math.min(cw, ch) * S.reach;
+    for (let k = 0; k < S.pulses; k++) {
+      const tk = t - k * S.pulseS; if (tk < 0 || tk > life) continue;
+      const p = tk / life, r = Math.max(6, p * maxR);
+      ctx.beginPath(); ctx.arc(x, y, r, 0, 7);
+      ctx.lineWidth = S.ringW + 2; ctx.strokeStyle = rgba('ink', 0.55 * (1 - p)); ctx.stroke();
+      ctx.lineWidth = S.ringW; ctx.strokeStyle = rgba('accent', 1 - p); ctx.stroke();
+    }
+  }
+
+  // leaving (Back home, the Menu button, Esc): drop everything Lost Signal put on screen
+  function lsReset() {
+    if (ls) ls.timers.forEach(clearTimeout);
+    ls = null; lsStarting = false;
+    $('ls').classList.add('hidden'); $('lsDock').classList.add('hidden'); $('lsHud').hidden = true; $('lsClues').hidden = false;
+  }
+  lsAC = attachAC($('lsIn'), $('lsAc'), lsSubmit);
+  $('lsGo').onclick = () => { const v = $('lsIn').value; if (v.trim()) lsSubmit(v); else lsMsg('Type a country first.', true); };
+  $('lsNext').onclick = () => lsRevealNext('');
+  $('lsMenu').onclick = () => (ls && ls.phase === 'done') ? showMenu() : openLeave();
+  $('lsClose').onclick = () => showMenu();
+  $('m-lostsignal').onclick = lsOpenSetup;
+
   mountBars();
   showMenu();
   refreshAccountUi();
@@ -3516,7 +3889,7 @@
     if (k === 'Escape' && profileIsOpen()) { closeProfile(); return; }
     if (k === 'Escape' && lbIsOpen()) { closeLB(); return; }
     if (k === 'Escape' && dailyIsOpen()) { closeDaily(); return; }
-    if (k === 'Escape' && koPageIsOpen()) { showMenu(); return; }
+    if (k === 'Escape' && (koPageIsOpen() || lsPageIsOpen())) { showMenu(); return; }
     if (k === 'Escape' && state !== 'menu') { if (state === 'done') showMenu(); else openLeave(); return; }
     if (leaveIsOpen()) return;                                 // the leave dialog is up: no game keys
     if (shareIsOpen() || lbIsOpen() || dailyIsOpen() || profileIsOpen() || shopIsOpen() || paywallIsOpen()) return;  // a full-screen page is up: no game keys
@@ -3525,16 +3898,16 @@
     if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(k)) e.preventDefault();
     keys.add(k);
     if (e.key === '?') showHelp(true);
-    if (k === 'KeyH' && !ko) useHint();
+    if (k === 'KeyH' && !ko && !ls) useHint();
     if ((k === 'Space' || k === 'Enter') && state === 'success') nextTimer = 0;
-    if (k === 'KeyK' && !ko) giveUp();
-    if ((k === 'Space' || k === 'Enter') && state === 'done' && !daily && !ko) newGame();
+    if (k === 'KeyK' && !ko && !ls) giveUp();
+    if ((k === 'Space' || k === 'Enter') && state === 'done' && !daily && !ko && !ls) newGame();
   });
   addEventListener('keyup', e => keys.delete(e.code));
   addEventListener('blur', () => keys.clear());
   addEventListener('wheel', e => {
     if (e.target !== canvas && !FLY.has(mode)) return;
-    visHT = Math.min(ko ? koMaxVis() : 1000, Math.max(220, visHT * Math.exp(e.deltaY * 0.001)));
+    visHT = Math.min(ko ? koMaxVis() : ls ? lsMaxVis() : 1000, Math.max(220, visHT * Math.exp(e.deltaY * 0.001)));
   }, { passive: true });
 
   // drag to pan + click to pick (map modes); two fingers pinch to zoom
@@ -4012,6 +4385,7 @@
       ctx.strokeStyle = rgba('ink', .25); ctx.lineWidth = 0.9 / s; ctx.lineJoin = 'round';
       ctx.stroke(bordersPath);
       if (hiF) stateFill(hiF, C.accent, 1);               // target = amber
+      if (ls) lsPaint(s, stateFill);                      // Lost Signal: the clue's highlights or circle, then the target
       if (ko && ko.phase === 'pick') {                   // Knockout: hover previews, the pick is solid amber
         if (ko.hover && !(ko.pick && ko.pick.f === ko.hover)) stateFill(ko.hover, C.accent, 0.5);
         if (ko.pick) stateFill(ko.pick.f, C.accent, 1);
@@ -4054,6 +4428,7 @@
     ctx.restore();
 
     const toScr = (x, y) => [(x - cam.x) * s + cw / 2, (y - cam.y) * s + ch / 2];
+    if (ls && ls.sonarAt) lsSonar(toScr);                  // Lost Signal: the sonar pings over the target
 
     if (!free) {
       // contrail: the equipped skin's gradient trail, drawn in age bands (a ceiling on points keeps it cheap)
@@ -4147,7 +4522,7 @@
   function openLeave() {
     if (state !== 'playing' && state !== 'success') return;
     if (persists()) return openPause();                          // All Countries has a real pause menu, and the run is kept
-    $('leaveText').textContent = ko ? 'Leave this game? It ends here, and a free game stays used for today.' : daily
+    $('leaveText').textContent = ko ? 'Leave this game? It ends here, and a free game stays used for today.' : ls ? 'Leave this puzzle? It ends here, and a free puzzle stays used for today.' : daily
       ? `You're on round ${daily.idx + 1} of ${daily.modes.length}. If you leave, this run isn't saved and your score so far is lost.`
       : `Your ${variant ? variant.name + ' (' + variant.tag + ')' : MODE_NAMES[mode]} score so far (${isSD() ? plural(rs.progress, 'round', 'rounds') + ' survived' : score.toLocaleString() + ' pts'}) is lost if you leave.`;
     setPaused(true);

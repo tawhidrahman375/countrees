@@ -43,6 +43,14 @@ const play = {
       });
       if (r.played) throw fail(403, 'ko-daily', 'You have played the free Knockout for today.', { key, usage: await usage() });
     }
+    if (key === 'lostsignal-daily' && !sub) {                   // free Lost Signal: today's puzzle, once a UTC day. The day is kept in the player record.
+      const r = await players.mutate(user.id, p => {
+        if (p.ls && p.ls.day === day) return { skipSave: true, played: true };
+        p.ls = { day };
+        return {};
+      });
+      if (r.played) throw fail(403, 'ls-daily', 'You have played the free Lost Signal for today.', { key, usage: players.usageOf(row, await store.getPlays(user.id, day), now) });
+    }
     let used = 0;
     if (!sub && !resume && econ.countsAsPlay(key)) {
       const r = await store.consumePlay(user.id, day, ECON.gating.freePlaysPerDay);
