@@ -3089,8 +3089,6 @@
   const KO = window.Knockout, KC = KO.CONFIG;
   const KO_UI = {
     earthKm: 6371,                                   // radius, to turn the map's steradians into km2
-    revealStepMs: 45, revealMaxMs: 900,              // countries turn red one after another: this gap each, spread over at most this long
-    countMs: 600,                                    // the "still standing" counter counts down over this long
     fit: 0.92,                                       // how much of the free area the continent fills
     margin: { top: 96, topSmall: 132, bottom: 220, bottomSmall: 300, side: 24, sideSmall: 12 },   // clear space around the framed continent: HUD above, dock below
     dimAlpha: 0.5,                                   // how far countries outside the continent fade into the sea
@@ -3098,11 +3096,16 @@
     maxZoomOut: 1.15,                                // how far past the framed view the player may zoom out
     lockPauseMs: 500,                                // after locking in, the first "Knock them out" stays off for this long
     autoPlayOutBy: 2,                                // a player knocked out in this round or earlier watches the rest play itself
-    auto: { startMs: 1400, ruleMs: 900, cutMs: 1300, endMs: 1200, revealMaxMs: 400 }   // that auto-play: pause after the knock-out, time a rule shows, time before the next, pause before the end screen
+    // The knock-out, in ms. leadMs = pause before the first country goes, stepMs = gap between countries (revealMaxMs = longest they may take in all),
+    // fateMs = the held breath before the player's own country goes (last), settleMs = pause before the result toast.
+    cut:  { leadMs: 600, stepMs: 160, revealMaxMs: 2600, fateMs: 1100, settleMs: 800 },
+    // The auto-play after an early knock-out: startMs = how long the toast stays before it begins, ruleMs = how long each rule shows before it applies,
+    // holdMs = pause after each round, endMs = pause before the end screen. The rest is the same as cut, a little quicker.
+    auto: { startMs: 3200, ruleMs: 2000, holdMs: 1000, endMs: 1600, leadMs: 400, stepMs: 110, revealMaxMs: 1400, fateMs: 0, settleMs: 300 }
   };
   let ko = null;                                     // null when Knockout is not on screen
   let koSel = { cont: null, tier: 'standard' };      // what the setup page has chosen
-  let koStarting = false, koCountRaf = 0;
+  let koStarting = false;
   const koCache = new Map();                         // continent -> facts
 
   const koToday = () => Econ.knockoutContinent(Econ.utcDay(Date.now()));
@@ -3275,7 +3278,7 @@
       const r = ko.set.rounds[ko.round - 1];
       $('koRound').textContent = `Round ${ko.round} of ${n}`;
       $('koRule').textContent = r.text;
-      $('koNote').textContent = ko.auto ? `${ko.pick.name} is out. Watching the rest.` : `${plural(r.out.length, 'country', 'countries')} knocked out.`;
+      $('koNote').textContent = ko.auto ? `${ko.pick.name} is out. Watching the rest.` : `${r.out.indexOf(ko.pick.code) >= 0 ? ko.pick.name + ' is out. ' : ''}${plural(r.out.length, 'country', 'countries')} knocked out.`;
       go.textContent = ko.auto ? 'Skip to the end' : ko.round >= n ? 'Show who is left' : 'Next rule';
     }
     go.disabled = P === 'pick' && !ko.pick;
@@ -3290,7 +3293,7 @@
 
   function koAdvance() {
     if (!ko || ko.phase === 'final') return;
-    hideChip();
+    hideChip(); koHideToast();
     if (ko.auto) return koSkip();
     if (ko.phase === 'pick') {
       if (!ko.pick) return;
@@ -3304,48 +3307,71 @@
     ko.phase = 'rule'; koShow();
   }
 
-  // apply the rule: the countries turn red one after another, the counter counts down
+  // Apply the rule, slowly enough to follow. A pause; the countries turn red one at a time with the counter ticking down; then, if the player's
+  // country is among them, a held breath and it goes LAST, on its own; then the same result toast the other modes use. Returns the total time in ms.
   function koCut(fast) {
-    const r = ko.set.rounds[ko.round], from = ko.standing;
-    ko.phase = 'cut'; ko.round += 1; ko.standing = from - r.out.length;
-    if (!ko.auto && r.out.indexOf(ko.pick.code) >= 0 && ko.round <= KO_UI.autoPlayOutBy) {      // out early: no sitting through dead rounds
-      ko.auto = true;
-      ko.timers.push(setTimeout(koAutoStep, KO_UI.auto.startMs));
-    }
-    const step = prefersReduced() ? 0 : Math.min(KO_UI.revealStepMs, (fast ? KO_UI.auto.revealMaxMs : KO_UI.revealMaxMs) / Math.max(1, r.out.length));
-    r.out.forEach((code, i) => {
-      ko.outIn.set(code, ko.round - 1);
-      const f = ko.byCode.get(code).f;
-      if (!step) return missedMap.set(f, 0);
-      ko.timers.push(setTimeout(() => missedMap.set(f, 0), i * step));
-    });
+    const r = ko.set.rounds[ko.round], P = fast ? KO_UI.auto : KO_UI.cut, mine = ko.pick, mineOut = r.out.indexOf(mine.code) >= 0, roundNo = ko.round + 1, n = ko.set.rounds.length;
+    const trigger = !ko.auto && mineOut && roundNo <= KO_UI.autoPlayOutBy;          // out early: no sitting through dead rounds
+    ko.phase = 'cut'; ko.round = roundNo;
+    if (trigger) ko.auto = true;
     koShow();
-    koStat(from, true);
-    const el = $('koLeft'), to = ko.standing, t0 = performance.now();
-    cancelAnimationFrame(koCountRaf);
-    if (prefersReduced()) { el.textContent = to; return; }
-    const tick = now => {
-      const k = Math.min(1, (now - t0) / KO_UI.countMs), cur = $('koLeft');
-      if (!cur || !ko) return;
-      cur.textContent = Math.round(from + (to - from) * (1 - Math.pow(1 - k, 3)));
-      if (k < 1) koCountRaf = requestAnimationFrame(tick);
+    const note = $('koNote').textContent; $('koNote').textContent = '';                // the count is told once the countries have gone
+    $('koGo').disabled = !(ko.auto && !trigger);                                     // the button waits for the result, except while the auto-play runs
+    const calm = prefersReduced(), others = shuffle(r.out.filter(c => c !== mine.code));
+    const step = calm ? 0 : Math.min(P.stepMs, P.revealMaxMs / Math.max(1, others.length));
+    const at = (ms, fn) => ko.timers.push(setTimeout(() => { if (ko && ko.round === roundNo) fn(); }, ms));
+    const drop = code => {
+      ko.outIn.set(code, roundNo - 1); missedMap.set(ko.byCode.get(code).f, 0);
+      ko.standing -= 1;
+      const el = $('koLeft'), chip = el && el.parentNode;
+      if (el) { el.textContent = ko.standing; chip.classList.remove('tick'); void chip.offsetWidth; chip.classList.add('tick'); }
     };
-    koCountRaf = requestAnimationFrame(tick);
+    let t = calm ? 0 : P.leadMs;
+    others.forEach(code => { at(t, () => drop(code)); t += step; });
+    if (mineOut) {
+      t += calm ? 0 : P.fateMs;
+      at(t, () => { drop(mine.code); if (!calm) { crashFlash = 1; crashShake = 0.2; } });
+    }
+    t += calm ? 0 : P.settleMs;
+    at(t, () => {
+      const go = $('koGo'), t0 = $('toast');
+      go.disabled = false; $('koNote').textContent = note;
+      koPlaceToast();
+      if (mineOut) {
+        t0.classList.add('miss'); setBig('Your country was eliminated'); setPts('');
+        $('tsub').textContent = `${mine.name}: ${r.text.replace(/ is out\.$/, '')}${koValue(r, mine)}. Round ${roundNo} of ${n}.`;
+        t0.classList.add('show');
+      } else if (!ko.auto) {
+        t0.classList.remove('miss'); setBig('Still standing'); setPts('');
+        $('tsub').textContent = `${mine.name} survived round ${roundNo}. ${plural(ko.standing, 'country', 'countries')} left.`;
+        t0.classList.add('show');
+      }
+      if (!ko.auto) go.focus();
+    });
+    if (trigger) ko.timers.push(setTimeout(koAutoStep, t + KO_UI.auto.startMs));
+    return t;
   }
+  // the toast keeps off the player's own country: above the dock for a northern pick, at its usual place for a southern one
+  function koPlaceToast() {
+    const t0 = $('toast'), sy = (koMain(ko.pick.f).cen[1] - cam.y) * scaleNow() + ch / 2;
+    if (sy < ch * 0.6) { t0.style.top = 'auto'; t0.style.bottom = (ch - $('koDock').getBoundingClientRect().top + 12) + 'px'; }
+    else { t0.style.top = ''; t0.style.bottom = ''; }
+  }
+  const koHideToast = () => { const t0 = $('toast'); t0.classList.remove('show', 'miss'); t0.style.top = t0.style.bottom = ''; };
 
-  // the rest of the rounds play themselves, at speed, once the player's country is out
+  // the rest of the rounds play themselves, at a followable pace, once the player's country is out
   function koAutoStep() {
     if (!ko || !ko.auto || ko.phase === 'final') return;
     const A = KO_UI.auto, later = (fn, ms) => ko.timers.push(setTimeout(fn, ms));
+    koHideToast();
     if (ko.round >= ko.set.rounds.length) return later(koFinal, A.endMs);
-    ko.phase = 'rule'; koShow();
-    later(() => { if (!ko || !ko.auto) return; koCut(true); later(koAutoStep, A.cutMs); }, A.ruleMs);
+    ko.phase = 'rule'; koShow(); $('koGo').disabled = false;
+    later(() => { if (!ko || !ko.auto) return; const took = koCut(true); later(koAutoStep, took + A.holdMs); }, A.ruleMs);
   }
   function koSkip() {
     ko.timers.forEach(clearTimeout); ko.timers = [];
-    while (ko.round < ko.set.rounds.length) ko.set.rounds[ko.round++].out.forEach(code => ko.outIn.set(code, ko.round - 1));
-    for (const code of ko.outIn.keys()) missedMap.set(ko.byCode.get(code).f, 1);
-    ko.standing = ko.facts.length - ko.outIn.size;
+    ko.set.rounds.forEach((rd, i) => rd.out.forEach(code => { ko.outIn.set(code, i); missedMap.set(ko.byCode.get(code).f, 1); }));
+    ko.round = ko.set.rounds.length; ko.standing = ko.facts.length - ko.outIn.size;
     koFinal();
   }
 
@@ -3378,6 +3404,7 @@
   // ----- the final standing -----
   function koFinal() {
     ko.phase = 'final'; state = 'done';
+    koHideToast();
     $('koDock').classList.add('hidden'); $('koHud').hidden = true;
     const left = ko.facts.filter(r => !ko.outIn.has(r.code)).sort((a, b) => a.name.localeCompare(b.name));
     ko.left = left;
@@ -3428,9 +3455,8 @@
   // leaving (Back home, the Menu button, Esc): drop everything Knockout put on screen
   function koReset() {
     if (ko) ko.timers.forEach(clearTimeout);
-    cancelAnimationFrame(koCountRaf);
     ko = null; koStarting = false;
-    document.body.classList.remove('kopick');
+    document.body.classList.remove('kopick'); koHideToast();
     $('ko').classList.add('hidden'); $('koDock').classList.add('hidden'); $('koHud').hidden = true;
   }
   $('koGo').onclick = koAdvance;
