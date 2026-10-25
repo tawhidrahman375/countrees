@@ -3505,6 +3505,7 @@
     labelPx: 13,                                     // names drawn on highlighted countries, in screen px
     circleAlpha: 0.22,
     sonar: { startMs: 700, zoomS: 2.6, pulses: 3, pulseS: 0.9, reach: 0.42, ringW: 3, resultMs: 3400 },   // pause before the first ping, seconds the camera takes to close in, pings, seconds a ping takes to fade, fraction of the screen a ping reaches, when the result card appears
+    share: { copiedMs: 2000, hit: '🟢', miss: '⬜', maxSquares: 7, site: 'countrees.org', lostLabel: 'Signal Lost' },   // how long the button says Copied!, the squares, the longest row, the link in the text, the label when the clues ran out
     worldFit: 0.92, maxZoomOut: 1.12,
     award: { pointsMs: 250, totalMs: 1000, streakMs: 1700, countMs: 600 }     // on the result card: when the points pop in, when the total counts up, when the streak ticks (ms), and how long a count takes
   };
@@ -3785,6 +3786,14 @@
     else ls.timers.push(setTimeout(() => { if (!ls) return; visHT = g.vis; camGoal = { x: g.x, y: g.y, t: S.zoomS }; }, S.startMs));
     ls.timers.push(setTimeout(() => { if (ls) lsResult(rating); }, calm ? 0 : S.resultMs));
   }
+  // the spoiler-free text: no country name, only how many clues it took
+  function lsShareText(rating) {
+    const H = LS_UI.share, n = ls.n, hit = ls.solved ? n : ls.total, width = Math.max(H.maxSquares, ls.total);
+    const grid = H.hit.repeat(Math.min(hit, width)) + H.miss.repeat(Math.max(0, width - hit));
+    const head = ls.daily ? `Lost Signal 🌍 Puzzle #${Econ.lostsignalNumber(ls.day)}` : 'Lost Signal 🌍 Random puzzle';
+    return [`${head} · ${ls.solved ? rating : H.lostLabel}`, grid,
+      `${ls.solved ? `Got it in ${plural(n, 'clue', 'clues')}` : 'Signal lost, ran out of clues'} · ${H.site}`].join('\n');
+  }
   function lsResult(rating) {
     const t = ls.target, d = dataRowOf(t.f), n = ls.n;
     $('lsRound').textContent = ls.solved ? 'Signal located' : 'Signal lost';
@@ -3801,15 +3810,21 @@
       </div>
       <div class="btns">
         ${sub ? '<button type="button" id="lsAgain" class="primary">Play again</button>' : '<button type="button" id="lsPerks2" class="primary">See subscriber perks</button>'}
-        <button type="button" id="lsCopy">${ICON('copy')}<span>Copy result</span></button>
+        <button type="button" id="lsCopy">${ICON('share')}<span>Share result</span></button>
         <button type="button" id="lsHome" class="text">Back home</button>
       </div><div class="savemsg" id="lsDoneMsg" role="status" aria-live="polite"></div>`;
     if ($('lsAgain')) $('lsAgain').onclick = () => lsOpenSetup();
     if ($('lsPerks2')) $('lsPerks2').onclick = () => showPaywall('upgrade');
     $('lsHome').onclick = () => showMenu();
+    let copiedT = 0;
     $('lsCopy').onclick = async () => {
-      const txt = `${num}: ${ls.solved ? `${rating}, ${plural(n, 'clue', 'clues')}, ${ls.award.points} points` : 'signal lost'}. ${plural(ls.award.streak, 'day', 'days')} streak. ${shareUrl()}`.trim();
-      setStatus($('lsDoneMsg'), (await copyText(txt)) ? 'Copied.' : "Couldn't copy. Try again.", false);
+      const b = $('lsCopy'), ok = await copyText(lsShareText(rating));
+      track('share_clicked', { mode: 'lostsignal', solved: ls.solved, clues: n });
+      if (!ok) return setStatus($('lsDoneMsg'), "Couldn't copy. Try again.", false);
+      b.classList.add('copied'); b.innerHTML = `${ICON('check')}<span>Copied!</span>`;
+      clearTimeout(copiedT);
+      copiedT = setTimeout(() => { b.classList.remove('copied'); b.innerHTML = `${ICON('share')}<span>Share result</span>`; }, LS_UI.share.copiedMs);
+      ls.timers.push(copiedT);
     };
     requestAnimationFrame(() => { if (ls && ls.phase === 'done') { const gl = lsFitDone(); camGoal = { x: gl.x, y: gl.y, t: 0.8 }; visHT = gl.vis; } });
     ($('lsAgain') || $('lsPerks2')).focus({ preventScroll: true });

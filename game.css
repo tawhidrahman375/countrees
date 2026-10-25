@@ -763,4 +763,6 @@
   .lsflame { display: inline-flex; align-items: center; gap: var(--sp-1); }
   .lsflame .ic { width: 20px; height: 20px; }
   @media (prefers-reduced-motion: reduce) { .lspill.pop, .lsflame.pop .ic { animation: none; } }
+  #lsCopy { min-width: 148px; justify-content: center; }
+  #lsCopy.copied { color: var(--correct); border-color: var(--correct); }
   .lsverdict { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); font-weight: 600; margin: var(--sp-3) 0; }
