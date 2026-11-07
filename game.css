@@ -194,6 +194,13 @@
   .hero { padding-bottom: var(--sp-6); }
   .hero h1 { font-family: var(--font-display); font-weight: 700; font-size: var(--fs-48); letter-spacing: -0.03em; line-height: var(--lh-tight); max-width: 14ch; }
   .hero .lead { margin-top: var(--sp-3); }
+  .hero[hidden], .practice[hidden], .scenechip[hidden] { display: none; }
+  .hero.first h1 { max-width: 16ch; }
+  .hero.first .lead { font-size: var(--fs-20); max-width: 32ch; }
+  .firstnote { margin-top: var(--sp-3); }
+  .scenechip { position: absolute; left: var(--sp-5); bottom: var(--sp-5); display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-2) var(--sp-4); background: var(--accent); color: var(--ink); border: 1px solid var(--ink); border-radius: var(--r-md); box-shadow: var(--elev); font-size: var(--fs-14); }
+  .scenechip b { font-family: var(--font-num); font-size: var(--fs-16); }
+  .scenechip #chipReset { font-family: var(--font-num); font-variant-numeric: tabular-nums; }
   .herorow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-4) var(--sp-5); margin-top: var(--sp-5); }
   .stat { display: flex; align-items: center; gap: var(--sp-2); }
   .stat .ic { color: var(--ink); width: 24px; height: 24px; }
@@ -553,6 +560,7 @@
     .scene .playerbar .lvl { grid-column: 1 / 3; }
     .scene .playerbar .coinchip { grid-column: 3; justify-self: end; }
     .scene .playerbar button { min-height: var(--touch); padding: var(--sp-2); min-width: 0; }
+    .scenechip { left: calc(var(--sp-4) + var(--sal)); bottom: auto; top: calc(var(--sp-4) + var(--sat) + 48px); }
     .scene .wordmark { margin: calc(var(--sp-4) + var(--sat)) var(--sp-4) var(--sp-4) calc(var(--sp-4) + var(--sal)); }
   }
 

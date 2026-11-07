@@ -27,8 +27,8 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700&family=Figtree:wght@400;600;700&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="tokens.css?v=b20df1c9">
-<link rel="stylesheet" href="site.css?v=223e9b4b">
-<link rel="stylesheet" href="game.css?v=961e1f65">
+<link rel="stylesheet" href="site.css?v=bfc83aee">
+<link rel="stylesheet" href="game.css?v=cf0c9360">
 </head>
 <body>
 <svg class="sprite" aria-hidden="true" focusable="false">
@@ -154,10 +154,11 @@
 
 <!-- Home -->
 <div id="menu">
-  <div class="scene"><span class="wordmark">Countrees</span></div>
+  <div class="scene"><span class="wordmark">Countrees</span><div class="scenechip" id="sceneChip" hidden><b id="chipNo"></b><span>Resets in <span id="chipReset">--:--:--</span></span></div></div>
   <div class="sheet">
     <div class="container">
-      <section class="hero rise">
+      <section class="hero first rise" id="firstHero" hidden><h1>Beat 5 map games in 2 minutes</h1><p class="lead">Same five rounds for everyone today. One try, one score.</p><div class="herorow"><button id="firstStart" class="primary big">Start run</button></div><p class="small muted firstnote">Free · No account · One try a day</p></section>
+      <section class="hero rise" id="returnHero">
         <h1>Five rounds. Five different games.</h1>
         <p class="lead">Everyone gets the same run today: one attempt, one score, one streak. Fly, find flags, name borders and rank countries across a live world map.</p>
         <div class="herorow">
@@ -173,7 +174,7 @@
         </div>
         <div id="mapStatus" class="mapstatus" role="status"></div>
       </section>
-      <section class="practice">
+      <section class="practice" id="practiceSec">
         <h2>Practice</h2>
         <p class="muted small">Pick any mode and play it on its own.</p>
         <div class="grouphead"><span class="eyebrow">Eliminate</span><span class="colhead">Last game</span></div>
@@ -413,17 +414,17 @@
 
 <div id="err" role="alert"><div class="container"><div class="topbar"><span class="wordmark">Countrees</span></div><div class="center"><h1 class="pagetitle">Couldn't load the map</h1><p class="lead">Check your connection and try again.</p><div class="btns"><button id="errRetry" class="primary">Try again</button><a class="link" href="." id="errBack">Back</a></div></div></div></div>
 
-<script src="https://cdn.jsdelivr.net/npm/d3@7/dist/d3.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/topojson-client@3/dist/topojson-client.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
 <script src="data.js?v=6cdd3f0a"></script>
 <script src="lostsignal.js?v=9ec8e1e7"></script>
 <script src="knockout.js?v=a8944bfb"></script>
 <script src="site-config.js?v=2325a51b"></script>
-<script src="auth.js?v=371f2c37"></script>
+<script src="auth.js?v=200b27d8"></script>
 <script src="leaderboard.js?v=a5b71058"></script>
 <script src="player.js?v=e172e860"></script>
 <script src="site.js?v=a929e1f9"></script>
 <script src="analytics.js?v=d4a117e7"></script>
-<script src="game.js?v=71820cae"></script>
+<script src="game.js?v=01c6c315"></script>
 </body>
 </html>

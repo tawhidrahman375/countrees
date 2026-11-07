@@ -73,3 +73,10 @@ body.legal * { box-sizing: border-box; }
 .lp a:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; box-shadow: 0 0 0 2px var(--accent); }
 body.legal .site-footer { max-width: 720px; margin: 0 auto; padding: var(--sp-5) var(--sp-5) var(--sp-8); border-top: 1px solid var(--paper-300); }
 @media (max-width: 640px) { .lp table, .lp thead, .lp tbody, .lp tr, .lp th, .lp td { display: block; } .lp thead { display: none; } .lp td { border: 0; padding: 0 0 var(--sp-1); } .lp td:first-child { font-weight: 700; } .lp tr { border-bottom: 1px solid var(--paper-300); padding: var(--sp-2) 0; } }
+
+/* touch screens: list links in the footer and credits get a full-size tap target (links inside a sentence stay inline) */
+@media (pointer: coarse) {
+  .site-links .slink { min-width: var(--touch); justify-content: center; }
+  .site-credits ul { gap: 0; }
+  .site-credits .slink, .site-attr .slink { min-height: var(--touch); }
+}

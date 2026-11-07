@@ -849,6 +849,8 @@
     const base = pools[mode] || targets;
     const pool = base.filter(f => !usedNames.has(f.properties.name));
     const src = pool.length ? pool : base;
+    const forced = window.__PILOT__ && window.__PILOT__.targets && window.__PILOT__.targets.shift();      // video renders name their targets
+    if (forced) { const f = base.find(x => x.label === forced || x.properties.name === forced); if (f) return f; }
     for (let i = 0; i < 50; i++) {
       const f = src[Math.floor(Math.random() * src.length)];
       if (!FLY.has(mode) || !inCountry(f, plane.x, plane.y)) return f;
@@ -1935,6 +1937,7 @@
     describeVariants();
     refreshResume();
     refreshStreak();
+    refreshFirstVisit();
     refreshLocks();
     $('menu').classList.remove('hidden');
   }
@@ -1970,7 +1973,7 @@
       el.onclick = () => { closeAsk(); if (b.fn) b.fn(); };
       host.appendChild(el);
     }
-    $('ask').classList.remove('hidden'); host.firstChild.focus();
+    $('ask').classList.remove('hidden'); if (host.firstChild) host.firstChild.focus();
   }
   const closeAsk = () => $('ask').classList.add('hidden');
   const askIsOpen = () => !$('ask').classList.contains('hidden');
@@ -2228,6 +2231,17 @@
     return s;
   }
 
+  // a signed-out visitor who has never played sees one headline and one button, nothing else
+  function isFirstVisit() {
+    return !Auth.signedIn() && !loadSaved() && !PL.streak.longest && !Object.keys(PL.daily.days).length && !MENU_ROWS.some(r => playedOnce(r.id));
+  }
+  function refreshFirstVisit() {
+    const first = isFirstVisit() && DATA.length > 0;
+    $('firstHero').hidden = $('sceneChip').hidden = !first;
+    $('returnHero').hidden = $('practiceSec').hidden = first;
+    if (first) $('chipNo').textContent = `Run #${dayNumber(localDate())}`, $('firstStart').textContent = `Start run #${dayNumber(localDate())}`;
+  }
+
   function weekStripHtml() {
     const days = PL.daily.days, today = localDate(), wd = (new Date(today + 'T00:00:00Z').getUTCDay() + 6) % 7;     // Monday first
     const names = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
@@ -2291,6 +2305,7 @@
   function tickDaily() {                                  // once a second: countdowns, and refresh across local midnight
     const today = localDate(), left = clock(msToMidnight());
     $('homeReset').textContent = left;
+    $('chipReset').textContent = left;
     if (dailyIsOpen()) {
       const el = $('dailyReset'); if (el) el.textContent = left;
       if (dailyRenderedFor !== today) renderDaily();
@@ -2344,6 +2359,7 @@
   }
 
   $('openDaily').onclick = openDaily;
+  $('firstStart').onclick = () => { track('first_visit_start'); startDailyRun(); };
   $('dailyClose').onclick = () => closeDaily();
   $('toDaily').onclick = () => { showMenu(); openDaily(); };
   setInterval(tickDaily, 1000); tickDaily();
@@ -3043,24 +3059,9 @@
       if (msg) setStatus(msg, text, true); else ask("Couldn't open billing", text, [{ label: 'OK', primary: true }]);
     }
   }
-  // back from Checkout (?checkout=success|cancel), or a legal page's "Manage billing" link (?billing=1)
-  async function handleReturnParams() {
-    const q = new URLSearchParams(location.search), co = q.get('checkout'), bill = q.get('billing');
-    if (!co && !bill) return;
-    history.replaceState(null, '', location.pathname);
-    if (co === 'cancel') ask('Checkout cancelled', 'No payment was taken.', [{ label: 'OK', primary: true }]);
-    if (co === 'success') {
-      for (let i = 0; i < 12 && !isSubscriber(); i++) {                      // the webhook switches the subscription on, usually within seconds
-        try { PL = await PB.get(); } catch (e) { console.error(e); }
-        if (!isSubscriber()) await waitMs(2000);
-      }
-      refreshBars(); refreshAccountUi(); if (state === 'menu') showMenu();
-      ask(isSubscriber() ? 'You are subscribed' : 'Payment received', isSubscriber() ? 'Every mode, no daily limit and the premium skins are unlocked. Manage billing any time from your Profile.' : 'Your subscription is still switching on. This can take a minute. Reload the page, or check your Profile.', [{ label: 'OK', primary: true }]);
-    }
-    if (bill) { if (Auth.signedIn()) openPortal(); else openSignin('Sign in to manage billing.'); }
-  }
   // A guest paid. The webhook makes the account from the email they gave Stripe, so ask the server for that email, then send the sign-in link to it.
   async function finishGuestCheckout(cs) {
+    ask('Confirming your payment', 'This takes a few seconds. Stay on this page.', []);
     let st = null;
     for (let i = 0; i < 12; i++) {
       try { st = await Auth.api('GET', 'checkout?session=' + encodeURIComponent(cs), undefined, { guest: true }); } catch (e) { console.error(e); break; }
@@ -3076,13 +3077,30 @@
           : 'Your payment went through. Press Sign in on this page and use the email you gave Stripe, and your subscription will be there.') +
       (st && st.ready ? '' : ' Your subscription can take a minute to switch on.'), [{ label: 'OK', primary: true }]);
   }
+  // back from Checkout (?checkout=success|cancel), or a legal page's "Manage billing" link (?billing=1)
+  async function handleReturnParams() {
+    const q = new URLSearchParams(location.search), co = q.get('checkout'), bill = q.get('billing');
+    if (!co && !bill) return;
+    history.replaceState(null, '', location.pathname);
+    if (co === 'cancel') ask('Checkout cancelled', 'No payment was taken.', [{ label: 'OK', primary: true }]);
+    if (co === 'success' && !Auth.signedIn() && /^cs_[A-Za-z0-9_]+$/.test(q.get('cs') || '')) return finishGuestCheckout(q.get('cs'));
+    if (co === 'success') {
+      if (!isSubscriber()) ask('Confirming your payment', 'This takes a few seconds. Stay on this page.', []);
+      for (let i = 0; i < 12 && !isSubscriber(); i++) {                      // the webhook switches the subscription on, usually within seconds
+        try { PL = await PB.get(); } catch (e) { console.error(e); }
+        if (!isSubscriber()) await waitMs(2000);
+      }
+      refreshBars(); refreshAccountUi(); if (state === 'menu') showMenu();
+      ask(isSubscriber() ? 'You are subscribed' : 'Payment received', isSubscriber() ? 'Every mode, no daily limit and the premium skins are unlocked. Manage billing any time from your Profile.' : 'Your subscription is still switching on. This can take a minute. Reload the page, or check your Profile.', [{ label: 'OK', primary: true }]);
+    }
+    if (bill) { if (Auth.signedIn()) openPortal(); else openSignin('Sign in to manage billing.'); }
+  }
 
   // the Account section of the profile page
   const deletionNote = iso => `Your account and data will be deleted on ${lbDate(Date.parse(iso))}. You keep access until then.`;
   function accountHtml() {
     const a = PL.account || {};
     if (!Auth.signedIn()) return `<h2 class="eyebrow sectionhead">Account</h2><div class="panel databox"><p class="small muted">You are playing as a guest. Your progress is saved on this device only, and free plays are counted on this device. Sign in to keep it on every device and join the online ranking.</p>` +
-    if (co === 'success' && !Auth.signedIn() && /^cs_[A-Za-z0-9_]+$/.test(q.get('cs') || '')) return finishGuestCheckout(q.get('cs'));
       `<div class="acctrow"><button id="profSignin" type="button" class="primary">${ICON('key')}Sign in</button></div></div>`;
     const plan = a.subscriber ? `Subscriber${a.periodEnd ? (a.cancelAtPeriodEnd ? '. Ends on ' : '. Renews on ') + lbDate(Date.parse(a.periodEnd)) : ''}.` : `Free plan: ${GATE.freePlaysPerDay} plays a day.`;
     const notes = (a.pendingDeletion && a.deletionDate ? `<p class="small"><b>${esc(deletionNote(a.deletionDate))}</b></p>` : '') +
@@ -4669,6 +4687,42 @@
     const off = document.body.classList.toggle('mini-collapsed');
     $('miniToggle').textContent = off ? 'Show minimap' : 'Hide minimap'; $('miniToggle').setAttribute('aria-pressed', String(!off));
   };
+  // ---------- pilot (offline video renders only) ----------
+  // window.__PILOT__ is only ever set by output/wildcard/record.js, before the page loads. Live play never sets it, so none of this is reachable.
+  // It reads game state and plans a safe route with the game's own geometry; all input still goes through real touch events.
+  if (window.__PILOT__) {
+    window.__PILOT__.api = {
+      snap: () => ({ state, mode, round, roundTime, visH, visHT, cw, ch, scale: scaleNow(), plane: { x: plane.x, y: plane.y, vx: plane.vx, vy: plane.vy }, cam: { x: cam.x, y: cam.y }, score, close: cor ? cor.close : 0, near: !!(cor && cor.near) }),
+      round: () => target && { target: { name: target.label, cen: target.cen }, reds: cor ? cor.reds.map(f => ({ name: f.label, cen: f.cen })) : [], gap: cor ? { name: cor.gap.label, cen: cor.gap.cen } : null },
+      // a route from the plane into the target that keeps `margin` world px off every red country (A* on a grid, then straightened)
+      route: margin => {
+        const reds = cor ? cor.reds : [], S = [plane.x, plane.y], T = [plane.x + wrapDX(target.cen[0] - plane.x), target.cen[1]];
+        const bad = (x, y) => reds.some(f => inCountry(f, x, y) || edgeDist(f, x, y, margin) < margin);
+        if (!reds.length) return [S, T];
+        const C = 8, x0 = Math.min(S[0], T[0]) - 260, y0 = Math.max(8, Math.min(S[1], T[1]) - 260), nx = Math.ceil((Math.abs(S[0] - T[0]) + 520) / C), ny = Math.ceil((Math.min(H - 8, Math.max(S[1], T[1]) + 260) - y0) / C);
+        const blockedC = new Map(), isB = (i, j) => { const k = j * nx + i; let b = blockedC.get(k); if (b === undefined) { b = bad(x0 + i * C, y0 + j * C); blockedC.set(k, b); } return b; };
+        const inT = new Map(), tgt = (i, j) => { const k = j * nx + i; let b = inT.get(k); if (b === undefined) { b = inCountry(target, x0 + i * C, y0 + j * C); inT.set(k, b); } return b; };
+        const si = Math.round((S[0] - x0) / C), sj = Math.round((S[1] - y0) / C), g = new Map([[sj * nx + si, 0]]), from = new Map(), open = [[0, si, sj]], h = (i, j) => Math.hypot(x0 + i * C - T[0], y0 + j * C - T[1]) / C;
+        let end = null;
+        while (open.length && !end) {
+          let m = 0; for (let q = 1; q < open.length; q++) if (open[q][0] < open[m][0]) m = q; const [, i, j] = open.splice(m, 1)[0];
+          if (tgt(i, j)) { end = [i, j]; break; }
+          for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+            const a = i + di, b = j + dj; if (a < 0 || b < 0 || a >= nx || b >= ny || isB(a, b)) continue;
+            const ng = g.get(j * nx + i) + (di && dj ? 1.414 : 1), k = b * nx + a;
+            if (!g.has(k) || ng < g.get(k)) { g.set(k, ng); from.set(k, [i, j]); open.push([ng + h(a, b), a, b]); }
+          }
+        }
+        if (!end) return null;
+        const pts = []; for (let c = end; c; c = from.get(c[1] * nx + c[0])) pts.push([x0 + c[0] * C, y0 + c[1] * C]); pts.reverse();
+        const clear = (a, b) => { const n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 5); for (let k = 0; k <= n; k++) if (bad(a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n)) return false; return true; };
+        const out = [pts[0]]; let at = 0;
+        while (at < pts.length - 1) { let nxt = pts.length - 1; while (nxt > at + 1 && !clear(pts[at], pts[nxt])) nxt--; out.push(pts[nxt]); at = nxt; }
+        return out;
+      },
+    };
+  }
+
   document.body.classList.add('maploading');
   document.querySelectorAll('#menu button.moderow').forEach(b => { b.disabled = true; });
   resize();
@@ -4677,6 +4731,7 @@
     document.body.classList.remove('maploading');
     document.querySelectorAll('#menu button.moderow').forEach(b => { b.disabled = false; });
     setBusy($('openDaily'), false);
+    refreshFirstVisit();
     setMapStatus('');
   }).catch(e => { console.error(e); setBusy($('openDaily'), false); $('err').style.display = 'block'; });
 })();
