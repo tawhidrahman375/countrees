@@ -310,6 +310,15 @@ describe('subscriber status: the signed webhook is the only way in', () => {
     assert.equal(fake._players.size, 1);
   });
 
+  test('yearly works when the price is only set as STRIPE_PRICE_ANNUAL (how production has it)', async () => {
+    const keep = process.env.STRIPE_PRICE_YEARLY;
+    delete process.env.STRIPE_PRICE_YEARLY; process.env.STRIPE_PRICE_ANNUAL = 'price_annual_test';
+    try {
+      assert.equal((await H.call(checkoutApi, { method: 'POST', body: { plan: 'yearly' } })).status, 200);
+      assert.equal(stripe._calls.sessions[stripe._calls.sessions.length - 1].line_items[0].price, 'price_annual_test');
+    } finally { process.env.STRIPE_PRICE_YEARLY = keep; delete process.env.STRIPE_PRICE_ANNUAL; }
+  });
+
   test('guest checkout status: only guest sessions answer, with the email and whether it has switched on', async () => {
     const make = o => { stripe._calls.retrievable = Object.assign(stripe._calls.retrievable || {}, { [o.id]: o }); };
     make({ id: 'cs_open_session', status: 'open', metadata: { guest: '1' } });

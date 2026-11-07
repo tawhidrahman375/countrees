@@ -18,7 +18,12 @@ function use(fake) { override = fake; }              // test seam
 
 const plans = () => SITE.subscription.plans;
 function planKeys() { return Object.keys(plans()); }
-function priceId(plan) { return env.need('STRIPE_PRICE_' + plan.toUpperCase()); }
+// the yearly price id was set in production as STRIPE_PRICE_ANNUAL, so that name is accepted too
+function priceId(plan) {
+  const k = 'STRIPE_PRICE_' + plan.toUpperCase();
+  if (plan === 'yearly' && !process.env[k] && process.env.STRIPE_PRICE_ANNUAL) return process.env.STRIPE_PRICE_ANNUAL;
+  return env.need(k);
+}
 
 function money(cents, currency) { return (cents / 100).toLocaleString('en-US', { style: 'currency', currency }); }
 function planLine(plan) {
