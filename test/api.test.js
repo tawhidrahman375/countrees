@@ -281,6 +281,50 @@ describe('subscriber status: the signed webhook is the only way in', () => {
     assert.equal(bad.status, 400);
   });
 
+  test('guest checkout: no sign-in needed for either plan, the consent checkbox stays, and the account comes from the Stripe email', async () => {
+    for (const plan of ['monthly', 'yearly']) {
+      const r = await H.call(checkoutApi, { method: 'POST', body: { plan } });
+      assert.equal(r.status, 200, plan); assert.match(r.json.url, /^https:\/\/checkout\.stripe\.test\//);
+      const p = stripe._calls.sessions[stripe._calls.sessions.length - 1];
+      assert.equal(p.line_items[0].price, 'price_' + plan + '_test');
+      assert.equal(p.client_reference_id, undefined); assert.equal(p.customer, undefined);
+      assert.deepEqual(p.consent_collection, { terms_of_service: 'required' });
+      assert.match(p.success_url, /\?checkout=success&cs=\{CHECKOUT_SESSION_ID\}$/);
+    }
+    assert.equal(fake._players.size, 0);                                            // nothing is made at checkout
+    assert.equal((await H.call(checkoutApi, { method: 'POST', body: { plan: 'lifetime' } })).status, 400);
+    assert.equal((await H.call(checkoutApi, { method: 'POST', token: 'not-a-real-token-xxxxxxxx', body: { plan: 'monthly' } })).status, 401);   // a bad token is still refused
+
+    stripe._subs.set('sub_g', sub({ id: 'sub_g', customer: 'cus_g', metadata: { plan: 'yearly', guest: '1' } }));
+    const ev = { id: 'cs_g', object: 'checkout.session', mode: 'subscription', subscription: 'sub_g', customer: 'cus_g', client_reference_id: null, customer_details: { email: 'Fan@Example.com' } };
+    assert.equal((await hook('checkout.session.completed', ev)).status, 200);
+    const uid = fake._emails.get('fan@example.com'); assert.ok(uid);
+    const row = fake._players.get(uid);
+    assert.equal(row.subscriber, true); assert.equal(row.stripe_customer_id, 'cus_g'); assert.equal(row.stripe_subscription_id, 'sub_g');
+    assert.equal(stripe._calls.updates.find(u => u.id === 'sub_g').p.metadata.supabase_user_id, uid);
+    // a second purchase with the same email lands on the same account, and a replayed event changes nothing
+    assert.equal((await hook('checkout.session.completed', ev, 'evt_again')).status, 200);
+    assert.equal(fake._players.size, 1);
+    // no email, no account
+    assert.equal((await hook('checkout.session.completed', Object.assign({}, ev, { customer_details: null }), 'evt_noemail')).json.handled, false);
+    assert.equal(fake._players.size, 1);
+  });
+
+  test('guest checkout status: only guest sessions answer, with the email and whether it has switched on', async () => {
+    const make = o => { stripe._calls.retrievable = Object.assign(stripe._calls.retrievable || {}, { [o.id]: o }); };
+    make({ id: 'cs_open_session', status: 'open', metadata: { guest: '1' } });
+    make({ id: 'cs_other_session', status: 'complete', metadata: {}, customer: 'cus_x', customer_details: { email: 'a@b.co' } });
+    make({ id: 'cs_paid_session', status: 'complete', metadata: { guest: '1' }, customer: 'cus_p', customer_details: { email: 'p@b.co' } });
+    const q = id => H.call(checkoutApi, { method: 'GET', query: { session: id } });
+    assert.equal((await q('nope')).status, 400);
+    assert.equal((await q('cs_missing_one')).status, 404);
+    assert.equal((await q('cs_other_session')).status, 404);                                // not a guest session of ours: no email leaks
+    assert.deepEqual((await q('cs_open_session')).json, { complete: false, ready: false, email: null });
+    assert.deepEqual((await q('cs_paid_session')).json, { complete: true, ready: false, email: 'p@b.co' });
+    await get('u1', 'me'); fake._players.get('u1').stripe_customer_id = 'cus_p'; fake._players.get('u1').subscriber = true;
+    assert.deepEqual((await q('cs_paid_session')).json, { complete: true, ready: true, email: 'p@b.co' });
+  });
+
   test('a signed checkout.session.completed turns it on, premium skins unlock, a replay changes nothing', async () => {
     await get('u1', 'me');
     stripe._subs.set('sub_1', sub());

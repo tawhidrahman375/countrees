@@ -18,6 +18,8 @@ function createFakeStore() {
   const s = {
     _players: players, _tx: tx, _lb: lb, _receipts: receipts, _events: events, _plays: plays, _deleted: gone,
     async userFromToken(t) { const m = /^tok-[a-z]+-(.+)$/.exec(t); return m && !gone.has(m[1]) ? { id: m[1], email: m[1] + '@test.dev' } : null; },
+    _emails: new Map(),
+    async ensureUserByEmail(email) { const k = String(email).toLowerCase(); if (!s._emails.has(k)) s._emails.set(k, 'g' + (s._emails.size + 1)); return s._emails.get(k); },
     async getPlayer(uid) { return clone(players.get(uid)) || null; },
     async createPlayer(uid, f) {
       if (players.has(uid)) return clone(players.get(uid));
@@ -73,8 +75,8 @@ function createFakeStripe() {
   return {
     _subs: subs, _calls: calls,
     webhooks: real.webhooks,
-    customers: { async create(p) { calls.customers.push(p); return { id: 'cus_' + (calls.customers.length) }; } },
-    checkout: { sessions: { async create(p) { calls.sessions.push(p); return { url: 'https://checkout.stripe.test/s_' + calls.sessions.length }; } } },
+    customers: { async create(p) { calls.customers.push(p); return { id: 'cus_' + (calls.customers.length) }; }, async update(id, p) { calls.customerUpdates = (calls.customerUpdates || []).concat({ id, p }); return { id }; } },
+    checkout: { sessions: { _done: new Map(), async create(p) { calls.sessions.push(p); return { id: 'cs_test_' + calls.sessions.length, url: 'https://checkout.stripe.test/s_' + calls.sessions.length }; }, async retrieve(id) { const s = calls.retrievable && calls.retrievable[id]; if (!s) { const e = new Error('No such session'); e.code = 'resource_missing'; throw e; } return JSON.parse(JSON.stringify(s)); } } },
     billingPortal: { sessions: { async create(p) { calls.portals.push(p); return { url: 'https://billing.stripe.test/p_' + calls.portals.length }; } } },
     subscriptions: {
       async retrieve(id) { if (!subs.has(id)) { const e = new Error('No such subscription'); e.code = 'resource_missing'; throw e; } return JSON.parse(JSON.stringify(subs.get(id))); },

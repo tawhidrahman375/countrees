@@ -75,8 +75,11 @@
     api: function (method, path, body, opts) {
       var base = (window.SITE_CONFIG && window.SITE_CONFIG.apiBase) || '/api';
       return Auth.token().then(function (tok) {
-        if (!tok) { var e = new Error('You are signed out.'); e.code = 'signed_out'; throw e; }
-        return fetch(base + '/' + path, { method: method, keepalive: !!(opts && opts.keepalive), headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tok }, body: body === undefined ? undefined : JSON.stringify(body) });
+        if (!tok && !(opts && opts.guest)) { var e = new Error('You are signed out.'); e.code = 'signed_out'; throw e; }
+        // opts.guest: the endpoint also answers someone who is not signed in (guest checkout), so no token is sent
+        var headers = { 'Content-Type': 'application/json' };
+        if (tok) headers.Authorization = 'Bearer ' + tok;
+        return fetch(base + '/' + path, { method: method, keepalive: !!(opts && opts.keepalive), headers: headers, body: body === undefined ? undefined : JSON.stringify(body) });
       }).then(function (r) {
         return r.json().catch(function () { return null; }).then(function (j) {
           if (!r.ok) { var e = new Error((j && j.message) || 'The server refused that request.'); e.code = (j && j.error) || 'http_' + r.status; e.status = r.status; e.data = j; throw e; }

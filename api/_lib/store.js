@@ -33,6 +33,14 @@ const impl = {
     return { id: data.user.id, email: data.user.email || '' };
   },
 
+  // the account for an email, made if it does not exist yet (guest checkout). generateLink creates the user when the email is new and sends nothing.
+  async ensureUserByEmail(email) {
+    const { data, error } = await db().auth.admin.generateLink({ type: 'magiclink', email });
+    fail(error, 'ensure user');
+    if (!data || !data.user || !data.user.id) throw Object.assign(new Error('ensure user: no user returned'), { status: 500, internal: true });
+    return data.user.id;
+  },
+
   async getPlayer(uid) {
     const { data, error } = await db().from('players').select('*').eq('user_id', uid).maybeSingle();
     fail(error, 'get player');

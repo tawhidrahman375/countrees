@@ -65,7 +65,8 @@ async function serve(req, res, spec) {
     if (!ipHit.ok) { res.setHeader('Retry-After', String(ipHit.retryAfter)); throw fail(429, 'rate_limited', 'Too many requests. Wait a moment and try again.'); }
 
     let user = null;
-    if (spec.auth) {
+    // auth: true needs a signed-in player. auth: 'optional' accepts a guest (no Authorization header) but still rejects a bad token.
+    if (spec.auth === true || (spec.auth === 'optional' && req.headers.authorization)) {
       user = await requireUser(req);
       const hit = ratelimit.limit(spec.route, 'user:' + user.id);
       if (!hit.ok) { res.setHeader('Retry-After', String(hit.retryAfter)); throw fail(429, 'rate_limited', 'Too many requests. Wait a moment and try again.'); }

@@ -3011,7 +3011,7 @@
         (p.months > 1 ? `<div class="small muted">${money(Math.round(p.amountCents / p.months))} a month</div>` : '');
       const b = document.createElement('button');
       b.type = 'button'; b.className = best ? 'primary' : '';
-      b.textContent = Auth.signedIn() ? `Subscribe ${p.label.toLowerCase()}` : 'Sign in to subscribe';
+      b.textContent = `Subscribe ${p.label.toLowerCase()}`;      // no sign-in first: guests go straight to Stripe, and the account is made from their email after they pay
       b.onclick = () => startCheckout(key, b);
       card.appendChild(b); host.appendChild(card);
     }
@@ -3019,12 +3019,12 @@
 
   // ----- Stripe: Checkout to subscribe, the Customer Portal to cancel or manage. The server creates both. Only the webhook turns a subscription on. -----
   async function startCheckout(plan, btn) {
-    if (!Auth.signedIn()) { pendingPlan = plan; openSignin('Sign in to subscribe. A subscription belongs to your account, so it works on every device.'); return; }
     if (btn) setBusy(btn, true);
     setStatus($('pwMsg'), '');
     try {
-      // analytics tells the server whether the player accepted the banner, so the webhook knows if it may send the subscription events
-      const r = await Auth.api('POST', 'checkout', { plan, analytics: !!(window.Analytics && Analytics.enabled()) });
+      // analytics tells the server whether the player accepted the banner, so the webhook knows if it may send the subscription events.
+      // A guest is allowed: the server sends them to Stripe without an account and makes one from the email they enter there.
+      const r = await Auth.api('POST', 'checkout', { plan, analytics: !!(window.Analytics && Analytics.enabled()) }, { guest: true });
       track('checkout_started', { plan });
       location.href = r.url;
     }
@@ -3059,12 +3059,30 @@
     }
     if (bill) { if (Auth.signedIn()) openPortal(); else openSignin('Sign in to manage billing.'); }
   }
+  // A guest paid. The webhook makes the account from the email they gave Stripe, so ask the server for that email, then send the sign-in link to it.
+  async function finishGuestCheckout(cs) {
+    let st = null;
+    for (let i = 0; i < 12; i++) {
+      try { st = await Auth.api('GET', 'checkout?session=' + encodeURIComponent(cs), undefined, { guest: true }); } catch (e) { console.error(e); break; }
+      if (st && st.ready && st.email) break;
+      await waitMs(2000);
+    }
+    const email = st && st.email;
+    let sent = false;
+    if (email) { try { await Auth.signInEmail(email); sent = true; } catch (e) { console.error(e); } }
+    ask(st && st.ready ? 'You are subscribed' : 'Payment received',
+      (sent ? `We made your account and sent a sign-in link to ${email}. Open it on this device to unlock every mode, no daily limit and the premium skins.`
+        : email ? `Your account is for ${email}. Press Sign in on this page and use that email to unlock every mode, no daily limit and the premium skins.`
+          : 'Your payment went through. Press Sign in on this page and use the email you gave Stripe, and your subscription will be there.') +
+      (st && st.ready ? '' : ' Your subscription can take a minute to switch on.'), [{ label: 'OK', primary: true }]);
+  }
 
   // the Account section of the profile page
   const deletionNote = iso => `Your account and data will be deleted on ${lbDate(Date.parse(iso))}. You keep access until then.`;
   function accountHtml() {
     const a = PL.account || {};
     if (!Auth.signedIn()) return `<h2 class="eyebrow sectionhead">Account</h2><div class="panel databox"><p class="small muted">You are playing as a guest. Your progress is saved on this device only, and free plays are counted on this device. Sign in to keep it on every device and join the online ranking.</p>` +
+    if (co === 'success' && !Auth.signedIn() && /^cs_[A-Za-z0-9_]+$/.test(q.get('cs') || '')) return finishGuestCheckout(q.get('cs'));
       `<div class="acctrow"><button id="profSignin" type="button" class="primary">${ICON('key')}Sign in</button></div></div>`;
     const plan = a.subscriber ? `Subscriber${a.periodEnd ? (a.cancelAtPeriodEnd ? '. Ends on ' : '. Renews on ') + lbDate(Date.parse(a.periodEnd)) : ''}.` : `Free plan: ${GATE.freePlaysPerDay} plays a day.`;
     const notes = (a.pendingDeletion && a.deletionDate ? `<p class="small"><b>${esc(deletionNote(a.deletionDate))}</b></p>` : '') +

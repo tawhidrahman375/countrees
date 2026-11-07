@@ -5,6 +5,7 @@ const env = require('./env');
 const cfg = require('./config');
 const store = require('./store');
 const analytics = require('./analytics');
+const players = require('./players');
 const SITE = require('../../site-config.js');
 
 let stripe = null, override = null;
@@ -107,6 +108,24 @@ async function currentSubscription(id) {
   catch (e) { if (e && (e.code === 'resource_missing' || e.statusCode === 404)) return null; throw e; }
 }
 
+// Guest checkout: find or create the account for the email the payer gave Stripe, make sure it has a player row, and tie the Stripe customer and
+// subscription to it. Stripe has not verified the email, but nothing is exposed by this: the account only receives a subscription somebody paid for,
+// and signing in to it still needs that mailbox (email link) or the matching Google account.
+async function accountForGuest(session, sub, customerId) {
+  const email = String((session.customer_details && session.customer_details.email) || session.customer_email || '').trim().toLowerCase();
+  if (!email) { console.error('[billing] guest checkout ' + session.id + ' has no email, so no account was made'); return null; }
+  const userId = await store.ensureUserByEmail(email);
+  const row = await players.getOrCreate(userId);
+  if (row.stripe_subscription_id && row.stripe_subscription_id !== sub.id && row.subscriber === true) console.error('[billing] ' + userId + ' paid again while already subscribed (' + row.stripe_subscription_id + ' and ' + sub.id + '): check Stripe');
+  if (customerId) await store.setBilling(userId, { stripe_customer_id: customerId });
+  // later subscription events find the account from the metadata. If this fails the customer id on the row still finds it.
+  try {
+    await client().subscriptions.update(sub.id, { metadata: Object.assign({}, sub.metadata || {}, { supabase_user_id: userId }) });
+    if (customerId) await client().customers.update(customerId, { metadata: { supabase_user_id: userId } });
+  } catch (e) { console.error('[billing] could not tag the guest subscription with its account:', e && e.message); }
+  return userId;
+}
+
 // one Stripe event. Throws if it could not be handled, so the webhook answers 500 and Stripe retries.
 async function handleEvent(event) {
   const o = event.data.object;
@@ -115,8 +134,13 @@ async function handleEvent(event) {
     const subId = typeof o.subscription === 'string' ? o.subscription : o.subscription.id;
     const sub = await currentSubscription(subId);
     if (!sub) return { ignored: true };
-    if (o.client_reference_id && o.customer) await store.setBilling(o.client_reference_id, { stripe_customer_id: typeof o.customer === 'string' ? o.customer : o.customer.id });
-    return applySubscription(sub, o.client_reference_id || null);
+    const customerId = typeof o.customer === 'string' ? o.customer : o.customer && o.customer.id;
+    let userId = o.client_reference_id || null;
+    if (!userId) {                                           // a guest checkout: the account comes from the email Stripe collected
+      userId = await accountForGuest(o, sub, customerId);
+      if (!userId) return { ignored: true };
+    } else if (customerId) await store.setBilling(userId, { stripe_customer_id: customerId });
+    return applySubscription(sub, userId);
   }
   if (event.type === 'customer.subscription.created') {
     const sub = (await currentSubscription(o.id)) || o;
