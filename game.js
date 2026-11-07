@@ -263,9 +263,9 @@
   function coachText(k) {
     const t = COACH[k];
     if (!COARSE()) return t;
-    const swapped = t.replace('W A S D flies, Shift boosts.', 'Drag anywhere to steer. Push further to go faster. Hold Boost to sprint.')
+    const swapped = t.replace('W A S D flies, Shift boosts.', 'Drag on the left side to steer. Push further to go faster. Hold Boost to sprint.')
       .replace(/Shift sprints/g, 'Boost sprints').replace('H shows its region', 'Hint shows its region').replace('Click the country', 'Tap the country');
-    return FLY.has(mode) && !/steer/.test(swapped) ? 'Drag anywhere to steer. ' + swapped : swapped;
+    return FLY.has(mode) && !/steer/.test(swapped) ? 'Drag on the left side to steer. ' + swapped : swapped;
   }
   const showHelp = on => { helpT = 0; $('help').classList.toggle('show', !!on && !$('hud').hidden && mode !== 'border'); };
   function roundIntro() {
@@ -314,7 +314,8 @@
   const keys = new Set();
   let steer = null;                   // mouse steering target (screen px): the plane heads for the cursor
   let stick = null;                   // touch steering: a floating stick { ax, ay: anchor, x, y: finger, ux, uy: direction, mag: 0..1 }
-  const STICK_R = 56, STICK_DEAD = 8; // px: how far the finger can push from the anchor, and the dead zone around it
+  const STICK_R = 60, STICK_DEAD = 8; // px: how far the finger can push from the anchor, and the dead zone around it
+  const STICK_ZONE = 0.5;             // touch steering starts only in the left part of the screen (a fraction of its width); the right side keeps Boost, Hint and zoom
   let boostLatched = false, lastBoostDown = 0;
   const planeScr = { x: 0, y: 0 };    // where the plane is drawn on screen
   // on the home screen the map only shows in the band above the sheet, so the camera centres the plane in that band
@@ -4028,7 +4029,7 @@
     pdown = { lx: e.clientX, ly: e.clientY, moved: 0 };
     if (FLY.has(mode) && state === 'playing') {
       if (e.pointerType === 'mouse') steer = { x: e.clientX, y: e.clientY };
-      else stick = { ax: e.clientX, ay: e.clientY, x: e.clientX, y: e.clientY, ux: 0, uy: 0, mag: 0 };      // the stick is centred where the thumb lands
+      else if (e.clientX <= innerWidth * STICK_ZONE) stick = { ax: e.clientX, ay: e.clientY, x: e.clientX, y: e.clientY, ux: 0, uy: 0, mag: 0 };      // the stick is centred where the thumb lands
     }
   });
   canvas.addEventListener('pointermove', e => {
