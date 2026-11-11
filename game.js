@@ -1,4 +1,9 @@
 (() => {
+  // The Stripe return URL (?checkout=success&cs=cs_...) is read once here and wiped from the address bar straight away, before analytics can
+  // attach the URL to an event. handleReturnParams below works from this copy.
+  const RETURN_Q = new URLSearchParams(location.search);
+  if (RETURN_Q.get('checkout') || RETURN_Q.get('billing') || RETURN_Q.has('cs')) history.replaceState(null, '', location.pathname);
+
   // ---------- world setup ----------
   const K = 10;                       // world px per degree
   const W = 360 * K, H = 180 * K;
@@ -3080,9 +3085,8 @@
   }
   // back from Checkout (?checkout=success|cancel), or a legal page's "Manage billing" link (?billing=1)
   async function handleReturnParams() {
-    const q = new URLSearchParams(location.search), co = q.get('checkout'), bill = q.get('billing');
+    const q = RETURN_Q, co = q.get('checkout'), bill = q.get('billing');
     if (!co && !bill) return;
-    history.replaceState(null, '', location.pathname);
     if (co === 'cancel') ask('Checkout cancelled', 'No payment was taken.', [{ label: 'OK', primary: true }]);
     if (co === 'success' && !Auth.signedIn() && /^cs_[A-Za-z0-9_]+$/.test(q.get('cs') || '')) return finishGuestCheckout(q.get('cs'));
     if (co === 'success') {

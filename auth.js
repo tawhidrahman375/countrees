@@ -30,6 +30,16 @@
     return false;
   }
   function openedFromLink() { return /[?&]code=|access_token=|[?&]error_description=/.test(location.search + location.hash); }
+  // Once the library has consumed a sign-in link, take the tokens, code and error out of the address bar (supabase-js leaves the hash behind).
+  // Other query parameters stay. Runs on success and failure, so a bad link does not leave its values in the URL either.
+  function cleanUrl() {
+    try {
+      var u = new URL(location.href), dirty = /access_token=|refresh_token=|provider_token=|[?&#]error|eyJ/.test(location.hash);
+      ['code', 'error', 'error_code', 'error_description'].forEach(function (k) { if (u.searchParams.has(k)) { u.searchParams.delete(k); dirty = true; } });
+      if (location.hash && (dirty || /[=&]sb=|^#sb=?$/.test(location.hash))) u.hash = '';
+      if (dirty) history.replaceState(null, '', u.pathname + u.search + u.hash);
+    } catch (e) { /* history blocked: before_send in analytics.js still redacts */ }
+  }
   function userOf(s) { return s && s.user ? { id: s.user.id, email: s.user.email || '' } : null; }
   function fire(event) { var u = userOf(session); subs.forEach(function (fn) { try { fn(event, u); } catch (e) { console.error(e); } }); }
   function notConfigured() { var e = new Error('Accounts are not set up yet.'); e.code = 'not_configured'; return e; }
@@ -54,8 +64,8 @@
           if (event === 'SIGNED_OUT') fire('SIGNED_OUT');
           else if (event === 'SIGNED_IN' && !was) fire('SIGNED_IN');
         });
-        return client.auth.getSession().then(function (r) { session = r.data.session; return client; });
-      }).catch(function (e) { loading = null; throw e; });
+        return client.auth.getSession().then(function (r) { session = r.data.session; cleanUrl(); return client; });
+      }).catch(function (e) { loading = null; cleanUrl(); throw e; });
     }
     return loading;
   }

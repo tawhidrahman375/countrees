@@ -18,6 +18,28 @@
   var configured = /^phc_\w+$/.test(String(CFG.key || '')) && /^https:\/\/[^\s]+$/.test(String(CFG.host || ''));
   var started = false, gate = null;
 
+  // Auth callbacks and checkout returns put secrets in the URL (#access_token=..., ?code=..., ?cs=cs_...). PostHog adds the URL, referrer and
+  // pathname to every event, so before_send redacts them in every string property before anything leaves the browser. If redaction ever
+  // throws, the event is dropped: failing closed beats leaking a token.
+  var SECRET_PARAM = /([?&#;])(access_token|refresh_token|provider_token|provider_refresh_token|id_token|token_hash|token|code|cs|state|error_description|sb)=[^&#\s]*/gi;
+  var JWT = /eyJ[\w-]+(?:\.[\w-]*)*/g;
+  function redactString(s) { return s.replace(SECRET_PARAM, '$1$2=[redacted]').replace(JWT, '[redacted]'); }
+  function redactValue(v, depth) {
+    if (typeof v === 'string') return redactString(v);
+    if (!v || typeof v !== 'object' || depth > 4) return v;
+    if (Array.isArray(v)) return v.map(function (x) { return redactValue(x, depth + 1); });
+    var out = {};
+    Object.keys(v).forEach(function (k) { out[k] = redactValue(v[k], depth + 1); });
+    return out;
+  }
+  function sanitize(cr) {
+    try {
+      if (!cr) return cr;
+      ['properties', '$set', '$set_once'].forEach(function (k) { if (cr[k]) cr[k] = redactValue(cr[k], 0); });
+      return cr;
+    } catch (e) { return null; }
+  }
+
   function lib() { return window.posthog && typeof window.posthog.init === 'function' ? window.posthog : null; }
   function allowed() { return configured && !!window.Consent && Consent.given(); }
 
@@ -39,7 +61,8 @@
         person_profiles: 'identified_only',
         autocapture: false, capture_pageview: false, capture_pageleave: false, capture_dead_clicks: false, capture_heatmaps: false,
         disable_session_recording: true, disable_surveys: true, advanced_disable_flags: true,
-        disable_external_dependency_loading: true
+        disable_external_dependency_loading: true,
+        before_send: sanitize
       });
     } else if (ph.has_opted_out_capturing()) ph.opt_in_capturing();
     gate = Promise.resolve(window.Auth && Auth.ready).then(identify, identify);
