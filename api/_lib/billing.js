@@ -105,7 +105,25 @@ function planOf(sub) {
 async function trackSubscription(name, sub, out, eventId) {
   if (!out || !out.applied || out.deleted || !out.userId) return;
   if (!sub.metadata || sub.metadata.analytics_consent !== '1') return;
-  await analytics.capture(name, out.userId, { plan: planOf(sub) }, eventId);
+  const plan = planOf(sub), props = { plan };
+  if (name === 'subscription_created') { const usd = planUsd(plan); if (usd != null) props.amount_usd = usd; }      // the listed price, from the plan config
+  await analytics.capture(name, out.userId, props, eventId);
+}
+
+// The list price of a plan in US dollars, from the plan config, or null when the plan or the currency is not known.
+function planUsd(plan) {
+  const p = plans()[plan];
+  return p && typeof p.amountCents === 'number' && String(SITE.subscription.currency).toUpperCase() === 'USD' ? p.amountCents / 100 : null;
+}
+
+// payment_confirmed: sent from checkout.session.completed, same consent rule as the subscription events. amount_usd is what Stripe actually charged
+// (amount_total, after any discount) and is left out when the session was not paid in USD.
+async function trackPayment(session, sub, out, eventId) {
+  if (!out || !out.applied || out.deleted || !out.userId) return;
+  if (!sub.metadata || sub.metadata.analytics_consent !== '1') return;
+  const props = { plan: planOf(sub) };
+  if (String(session.currency || '').toLowerCase() === 'usd' && typeof session.amount_total === 'number') props.amount_usd = session.amount_total / 100;
+  await analytics.capture('payment_confirmed', out.userId, props, eventId);
 }
 
 async function currentSubscription(id) {
@@ -145,7 +163,9 @@ async function handleEvent(event) {
       userId = await accountForGuest(o, sub, customerId);
       if (!userId) return { ignored: true };
     } else if (customerId) await store.setBilling(userId, { stripe_customer_id: customerId });
-    return applySubscription(sub, userId);
+    const out = await applySubscription(sub, userId);
+    await trackPayment(o, sub, out, event.id);
+    return out;
   }
   if (event.type === 'customer.subscription.created') {
     const sub = (await currentSubscription(o.id)) || o;

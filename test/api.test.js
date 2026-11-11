@@ -351,6 +351,44 @@ describe('subscriber status: the signed webhook is the only way in', () => {
     for (let i = 0; i < 8; i++) assert.equal((await startRun('u1', { mode: 'corridor', variant: 'corridor-sd' })).r.status, 200);
   });
 
+  describe('server analytics events', () => {
+    const analytics = require('../api/_lib/analytics');
+    let sent;
+    beforeEach(() => { sent = []; analytics.use(async ({ body }) => { sent.push(body); }); });
+    afterEach(() => analytics.use(null));
+    const paid = over => Object.assign({ id: 'cs_1', object: 'checkout.session', mode: 'subscription', subscription: 'sub_1', client_reference_id: 'u1', customer: 'cus_1', currency: 'usd', amount_total: 499 }, over || {});
+    const consenting = plan => sub({ metadata: { supabase_user_id: 'u1', plan, analytics_consent: '1' } });
+
+    test('payment_confirmed carries the plan and the amount Stripe charged, and a replayed webhook sends it once', async () => {
+      await get('u1', 'me');
+      stripe._subs.set('sub_1', consenting('yearly'));
+      assert.equal((await hook('checkout.session.completed', paid({ amount_total: 2399 }), 'evt_pay')).status, 200);   // a discounted yearly price
+      assert.equal((await hook('checkout.session.completed', paid({ amount_total: 2399 }), 'evt_pay')).json.duplicate, true);
+      const e = sent.filter(b => b.event === 'payment_confirmed');
+      assert.equal(e.length, 1);
+      assert.equal(e[0].distinct_id, 'u1'); assert.equal(e[0].uuid, analytics.uuidFor('evt_pay'));    // a retry that got past would carry the same uuid
+      assert.equal(e[0].properties.plan, 'yearly'); assert.equal(e[0].properties.amount_usd, 23.99);
+    });
+    test('payment_confirmed leaves the amount out when the currency is not USD, and nothing is sent without consent', async () => {
+      await get('u1', 'me');
+      stripe._subs.set('sub_1', consenting('monthly'));
+      await hook('checkout.session.completed', paid({ currency: 'gbp' }), 'evt_gbp');
+      assert.equal(sent.length, 1); assert.equal(sent[0].properties.plan, 'monthly'); assert.ok(!('amount_usd' in sent[0].properties));
+      sent.length = 0;
+      stripe._subs.set('sub_1', sub({ metadata: { supabase_user_id: 'u1', plan: 'monthly' } }));      // never pressed Accept
+      await hook('checkout.session.completed', paid(), 'evt_noconsent');
+      assert.equal(sent.length, 0);
+    });
+    test('subscription_created now carries the list price from the plan config', async () => {
+      await get('u1', 'me');
+      stripe._subs.set('sub_1', consenting('monthly'));
+      assert.equal((await hook('customer.subscription.created', consenting('monthly'), 'evt_created')).status, 200);
+      const e = sent.find(b => b.event === 'subscription_created');
+      assert.ok(e, JSON.stringify(sent));
+      assert.equal(e.properties.plan, 'monthly'); assert.equal(e.properties.amount_usd, 4.99);
+    });
+  });
+
   test('a bad signature is refused and changes nothing', async () => {
     await get('u1', 'me');
     stripe._subs.set('sub_1', sub());

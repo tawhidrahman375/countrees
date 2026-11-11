@@ -2994,8 +2994,10 @@
   // ----- the paywall: only ever at the start of a run (or from a Subscribe button), never in the middle of one -----
   const paywallIsOpen = () => !$('paywall').classList.contains('hidden');
   let paywallOpener = null;
+  let paywallMode = null;             // the game mode that opened the paywall (null from a shop Subscribe button), sent as checkout_started's trigger_mode
   function showPaywall(reason, g, key) {
     paywallOpener = document.activeElement;
+    paywallMode = key || null;
     track('paywall_hit', { mode: key || null });
     const u = (g && g.usage) || USAGE, name = key ? keyName(key) : '';
     const koKey = key && key.indexOf('knockout') === 0, lsKey = key && key.indexOf('lostsignal') === 0;
@@ -3047,7 +3049,7 @@
       // analytics tells the server whether the player accepted the banner, so the webhook knows if it may send the subscription events.
       // A guest is allowed: the server sends them to Stripe without an account and makes one from the email they enter there.
       const r = await Auth.api('POST', 'checkout', { plan, analytics: !!(window.Analytics && Analytics.enabled()) }, { guest: true });
-      track('checkout_started', { plan });
+      track('checkout_started', { plan, trigger_mode: paywallMode });
       location.href = r.url;
     }
     catch (e) {
