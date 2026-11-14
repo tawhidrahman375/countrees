@@ -70,7 +70,8 @@
   // ============================================================
   const RUN_CONFIG = {
     resume: { hours: 24, saveEverySec: 3 },              // a saved run older than this is dropped
-    capital: { hintTimePenalty: 5 },                     // Capital Dash: seconds a hint takes off the clock in a RANKED run. There is no ranked Capital Dash yet, so today this never applies. The clock itself is allTimer below
+    dailyExtra: { pts: 1000 },                           // Lost Signal and Country Knockout as a round of the daily run: the most a round pays (never above player.js validation.maxScorePerRound)
+    capital: { hintTimePenalty: 5 },                   // Capital Dash: seconds a hint takes off the clock in a RANKED run. There is no ranked Capital Dash yet, so today this never applies. The clock itself is allTimer below
     variants: {
       'all-ranked':     { mode: 'all',      board: 'all-countries-ranked', name: 'All Countries', tag: 'Ranked Run',   ranked: true,  lives: 3,    hints: 3,    persist: true },
       'all-chill':      { mode: 'all',      board: 'all-countries-chill',  name: 'All Countries', tag: 'Chill',        ranked: false, lives: null, hints: null, persist: true },
@@ -1720,7 +1721,7 @@
     hideUIs();
     $('toast').classList.remove('show');
     $('coach').classList.remove('show'); showHelp(false);
-    $('again').hidden = !!daily; $('toDaily').hidden = !daily;
+    $('again').hidden = !!daily; $('toDaily').hidden = !daily; $('nextUp').hidden = true;
     $('again').classList.toggle('primary', !daily); $('shareBtn').classList.toggle('primary', !!daily);
     $('shareLabel').textContent = daily ? 'Share result' : 'Share';
     $('endMap').hidden = true; $('endLegend').hidden = true; $('endRule').textContent = '';
@@ -1821,6 +1822,7 @@
     for (const t of res.trophies) { await pop('', 'trophy', `Trophy: ${t.name}`, `${ECON.tiers[t.tier - 1]}. ${t.desc}`); if (seq !== rewardSeq) return; }
   }
 
+  let miniKind = null;                                  // 'fly' or 'flag' while the minimap toggle is showing for that HUD
   function setHud(on) {
     $('hud').hidden = !on;
     const fly = on && FLY.has(mode), flag = on && mode === 'flag';
@@ -1829,9 +1831,14 @@
     document.body.classList.toggle('hudflag', flag);
     document.body.classList.toggle('hudall', on && mode === 'all');
     $('mini').hidden = !(fly || flag);
-    document.body.classList.toggle('mini-toggle', flag);                 // Flag Finder: the minimap folds away so it never covers the map you click
-    if (flag) { document.body.classList.add('mini-collapsed'); $('miniToggle').textContent = 'Show minimap'; $('miniToggle').setAttribute('aria-pressed', 'false'); }
-    else document.body.classList.remove('mini-collapsed');
+    document.body.classList.toggle('mini-toggle', fly || flag);          // the minimap folds away: Flag Finder always starts folded (it covers the map you click), flight starts folded on touch screens (it covers the thumbstick)
+    const kind = flag ? 'flag' : fly ? 'fly' : null;
+    if (kind !== miniKind) {                                             // a new kind of HUD picks its default; the next flight round keeps what the player chose
+      miniKind = kind;
+      const fold = flag || (fly && COARSE());
+      document.body.classList.toggle('mini-collapsed', fold);
+      $('miniToggle').textContent = fold ? 'Show minimap' : 'Hide minimap'; $('miniToggle').setAttribute('aria-pressed', String(!fold));
+    }
     if (!on) { $('help').classList.remove('show'); $('coach').classList.remove('show'); hideChip(); if (boostLatched) setBoostLatch(false); }
     else syncHudBottom();
   }
@@ -1907,14 +1914,26 @@
     if (playedOnce(key)) track('mode_returned_to', { mode: key });      // PL does not count this run until it settles, so this is a mode played before
     applyMode();
     $('menu').classList.add('hidden'); $('end').classList.add('hidden');
+    if (daily && (mode === 'lostsignal' || mode === 'knockout')) return startDailyStep();     // the run opens on one of their screens
     setHud(true);
     startRound();
   }
 
+  // Lost Signal and Country Knockout inside the daily run: their own screens play one round, then hand the result back here.
+  // They score nothing and spend nothing of their own (no stats, no free-daily limit): the run pays them as a normal round.
+  let dailyT0 = 0;
+  function dailyExtraDone(name, frac, ok) {
+    const pts = Math.round(RUN_CONFIG.dailyExtra.pts * frac);
+    score += pts; results.push({ name, time: (performance.now() - dailyT0) / 1000, pts, ok });
+    koReset(); lsReset();
+    finish();
+  }
   // daily run: the next round plays a different mode, score and results carry over
   function startDailyStep() {
     mode = daily.modes[daily.idx];
+    koReset(); lsReset();
     round = 0; completed = new Map(); missedMap = new Map(); camGoal = null; wrongFlash.clear();
+    if (mode === 'lostsignal' || mode === 'knockout') { dailyT0 = performance.now(); document.body.classList.remove('limited'); $('help').innerHTML = ''; setHud(false); return mode === 'knockout' ? koBegin(Econ.knockoutContinent(daily.date), 'standard', 'knockout-daily', true) : lsBegin('lostsignal-daily', 'daily', 'standard', '', true); }
     if (FLY.has(mode)) { plane.x = 1450; plane.y = 750; plane.vx = plane.vy = 0; plane.ang = 0; cam.x = plane.x; cam.y = plane.y; trail.length = 0; trailLast = null; }
     else plane.vx = plane.vy = 0;
     applyMode();
@@ -2188,7 +2207,8 @@
   const DAILY_DESC = {
     classic: 'Fly to a country.', capital: 'Fly to the country of a capital.', corridor: 'Dodge the red neighbours.',
     mystery: 'Same corridor, but the country is hidden.', flag: 'Click the country for a flag.',
-    shape: 'Name a silhouette.', border: 'Name every neighbour.', rank: 'Rank five countries by population.' };
+    shape: 'Name a silhouette.', border: 'Name every neighbour.', rank: 'Rank five countries by population.',
+    lostsignal: 'Find the country from its clues.', knockout: 'Pick a country and outlast the rules.' };
   const dailyIsOpen = () => !$('daily').classList.contains('hidden');
   const pad2 = n => String(n).padStart(2, '0');
   const fmtDate = d => d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
@@ -2219,7 +2239,7 @@
     return first;
   }
   // today's five modes: five different ones, picked by the date
-  const dailyModesFor = date => shuffle(['classic', 'capital', 'corridor', 'mystery', 'flag', 'shape', 'border', 'rank'], seeded('countrees-run:' + date)).slice(0, 5);
+  const dailyModesFor = date => shuffle(['classic', 'capital', 'corridor', 'mystery', 'flag', 'shape', 'border', 'rank', 'lostsignal', 'knockout'], seeded('countrees-run:' + date)).slice(0, 5);
 
   // the daily streak, from the player's streak record. It stays alive until a full day is missed.
   function streakInfo() {
@@ -2244,6 +2264,7 @@
   function refreshFirstVisit() {
     const first = isFirstVisit() && DATA.length > 0;
     $('firstHero').hidden = $('sceneChip').hidden = !first;
+    document.body.classList.toggle('firstvisit', first);
     $('returnHero').hidden = $('practiceSec').hidden = first;
     if (first) $('chipNo').textContent = `Run #${dayNumber(localDate())}`, $('firstStart').textContent = `Start run #${dayNumber(localDate())}`;
   }
@@ -2339,6 +2360,21 @@
     newGame('classic', date);
   }
 
+  // the end of a daily run is not a dead end: it says when the next run opens, points at the practice modes, and, for a free player, at the subscription
+  function goPractice() {
+    showMenu();
+    const sec = $('practiceSec'); if (!sec.hidden) sec.scrollIntoView({ block: 'start', behavior: prefersReduced() ? 'auto' : 'smooth' });
+  }
+  function showNextUp(date) {
+    const sub = isSubscriber();
+    $('nextUpText').textContent = `Run #${dayNumber(date) + 1} opens at midnight. ` + (sub ? 'Practise any mode in the meantime.' : `Practise the free modes in the meantime, ${GATE.freePlaysPerDay} plays a day. Subscribers play every mode with no limit.`);
+    $('nextPerks').hidden = sub;
+    $('nextUp').hidden = false;
+  }
+  $('nextPractice').onclick = goPractice;
+  $('nextPerks').onclick = () => showPaywall('upgrade');
+  $('toPractice').onclick = goPractice;
+
   // end screen for a daily run. Ending the RunState settles it: the day is recorded (this locks today's run), the streak moves, rewards are paid.
   function finishDaily() {
     const rows = dailyRows();
@@ -2353,6 +2389,7 @@
       `<p class="small muted" id="dailyStreakLine">The next run opens at midnight.</p>`;
     $('lbSubmit').hidden = true; setStatus($('lbStatus'), '');
     $('endLB').hidden = !LB;
+    showNextUp(daily.date);
     $('end').classList.remove('hidden');
     setHud(false);
     buildShare(false, streakInfo().cur);
@@ -3291,17 +3328,17 @@
   }
 
   // ----- playing -----
-  function koBegin(cont, tier, vk) {
+  function koBegin(cont, tier, vk, inRun) {
     const facts = koFacts(cont);
     let set;
     try { set = KO.build(facts, tier); } catch (e) { console.error(e); showMenu(); setMapStatus("Couldn't build a Knockout game. Reload the page to try again.", true); return; }
     const inGame = new Set(facts.map(r => r.f)), dim = new Path2D();
     for (const f of countries) if (!inGame.has(f)) dim.addPath(f.path);
-    ko = { phase: 'pick', cont, tier, vk, set, facts, byCode: new Map(facts.map(r => [r.code, r])), round: 0, standing: facts.length, outIn: new Map(), dim, timers: [], answered: false, vis: 0, pick: null, hover: null, auto: false };
-    mode = 'knockout'; daily = null; variant = null; rs = null;
+    ko = { phase: 'pick', cont, tier, vk, set, facts, byCode: new Map(facts.map(r => [r.code, r])), round: 0, standing: facts.length, outIn: new Map(), dim, timers: [], answered: false, vis: 0, pick: null, hover: null, auto: false, inRun: !!inRun };
+    mode = 'knockout'; if (!inRun) { daily = null; variant = null; rs = null; }
     completed = new Map(); missedMap = new Map(); wrongFlash.clear(); hiF = null; ringHint = null;
     state = 'playing';
-    track('game_started', { mode: vk, continent: cont });
+    if (!inRun) track('game_started', { mode: vk, continent: cont });
     document.body.classList.add('freecam');
     $('ko').classList.add('hidden'); $('menu').classList.add('hidden'); $('end').classList.add('hidden'); $('hud').hidden = true;
     $('koHud').hidden = false;
@@ -3495,6 +3532,14 @@
   function koAnswer(survived) {
     if (!ko || ko.answered) return;
     ko.answered = true;
+    if (ko.inRun) {                                           // a round of the daily run: score it and move on
+      const n = ko.set.rounds.length, out = ko.outIn.get(ko.pick.code), name = ko.pick.name;
+      $('koAsk').innerHTML = `<div class="eyebrow">Did you make it?</div><h2>${survived ? `Yes. ${esc(name)} is still standing.` : `No. ${esc(name)} went out in round ${out + 1}.`}</h2>`;
+      $('koAfter').innerHTML = `<div class="btns"><button type="button" id="koNextRound" class="primary">${daily.idx < daily.modes.length - 1 ? 'Next round' : 'See results'}</button></div>`;
+      $('koNextRound').onclick = () => dailyExtraDone(name, survived ? 1 : out / n, survived);
+      $('koNextRound').focus({ preventScroll: true });
+      return;
+    }
     Econ.knockoutLast.set({ survived, cont: ko.cont, tier: ko.tier, left: ko.left.length, at: Date.now() });
     track('knockout_answered', { survived, continent: ko.cont, tier: ko.tier, left: ko.left.length });
     const sub = isSubscriber(), n = ko.set.rounds.length;
@@ -3531,7 +3576,7 @@
   }
   $('koGo').onclick = koAdvance;
   $('koMenu').onclick = openLeave;
-  $('koClose').onclick = () => showMenu();
+  $('koClose').onclick = () => daily ? openLeave() : showMenu();
   $('m-knockout').onclick = koOpenSetup;
 
   // ============================================================
@@ -3691,21 +3736,21 @@
   }
 
   // ----- playing -----
-  async function lsBegin(vk, kind, tier, region) {
-    const facts = lsFacts(), isDaily = kind === 'daily', day = lsDay();
+  async function lsBegin(vk, kind, tier, region, inRun) {
+    const facts = lsFacts(), isDaily = kind === 'daily', day = inRun ? daily.date : lsDay();
     let target, puzzle;
     try {
       target = LSG.pickTarget(facts, tier, isDaily ? day : null, isDaily ? null : region || null);
       const flag = await lsFlag(dataRowOf(target.f));
       puzzle = LSG.build(facts, target, tier, isDaily ? LSG.seeded('lostsignal-clues:' + day) : Math.random, { landIn: lsLandIn, flag });
     } catch (e) { console.error(e); showMenu(); setMapStatus("Couldn't build a puzzle. Reload the page to try again.", true); return; }
-    ls = { vk, daily: isDaily, day, tier, region, target, puzzle, n: 1, total: puzzle.clues.length, guesses: [], phase: 'play', solved: false, focus: -1, circles: new Map(), worldVis: 0, sonarAt: 0, timers: [] };
+    ls = { vk, daily: isDaily, day, tier, region, target, puzzle, n: 1, total: puzzle.clues.length, guesses: [], phase: 'play', solved: false, focus: -1, circles: new Map(), worldVis: 0, sonarAt: 0, timers: [], inRun: !!inRun };
     if (lsVisual(puzzle.clues[0])) ls.focus = 0;
-    mode = 'lostsignal'; koReset(); daily = null;
-    variant = null; rs = null;
+    mode = 'lostsignal'; koReset();
+    if (!inRun) { daily = null; variant = null; rs = null; }
     completed = new Map(); missedMap = new Map(); wrongFlash.clear(); hiF = null; ringHint = null;
     state = 'playing';
-    track('game_started', { mode: vk, tier, region: region || null });
+    if (!inRun) track('game_started', { mode: vk, tier, region: region || null });
     document.body.classList.add('freecam');
     $('ls').classList.add('hidden'); $('menu').classList.add('hidden'); $('end').classList.add('hidden'); $('hud').hidden = true;
     $('lsHud').hidden = false;
@@ -3818,11 +3863,13 @@
     const rating = solved ? lsRating(ls.n) : null, calm = prefersReduced(), S = LS_UI.sonar;
     $('lsRound').textContent = solved ? 'Signal located' : 'Signal lost';
     $('lsStat').innerHTML = `<span>${solved ? `Found in <span class="num">${ls.n}</span> ${ls.n === 1 ? 'clue' : 'clues'}` : 'Out of clues'}</span>` + (rating ? `<span class="chip">${esc(rating)}</span>` : '');
-    Econ.lostsignalLast.set({ day: ls.day, daily: ls.daily, solved, clues: ls.n, rating, tier: ls.tier, at: Date.now() });
-    track('lostsignal_finished', { solved, clues: ls.n, tier: ls.tier, daily: ls.daily });
-    const points = solved ? LSG.pointsFor(ls.n) : 0, before = Econ.lostsignalStats.get().points;
-    const res = Econ.lostsignalStats.record({ day: lsDay(), solved, rating, clues: ls.n, points });          // points and the streak, once per puzzle
-    ls.award = { points, before, total: res.stats.points, streak: res.streak, newDay: res.newDay };
+    if (!ls.inRun) {                                                                                         // a round of the daily run leaves Lost Signal's own stats and limit alone
+      Econ.lostsignalLast.set({ day: ls.day, daily: ls.daily, solved, clues: ls.n, rating, tier: ls.tier, at: Date.now() });
+      track('lostsignal_finished', { solved, clues: ls.n, tier: ls.tier, daily: ls.daily });
+      const points = solved ? LSG.pointsFor(ls.n) : 0, before = Econ.lostsignalStats.get().points;
+      const res = Econ.lostsignalStats.record({ day: lsDay(), solved, rating, clues: ls.n, points });          // points and the streak, once per puzzle
+      ls.award = { points, before, total: res.stats.points, streak: res.streak, newDay: res.newDay };
+    }
     const g = (() => { const [a, b, c, d] = lsBoundsOf([ls.target.code]); return lsFit(a, b, c, d, 0.55); })();
     ls.sonarAt = calm ? 0 : performance.now();
     if (calm) { visHT = visH = g.vis; cam.x = g.x; cam.y = g.y; camGoal = null; }
@@ -3842,6 +3889,19 @@
     $('lsRound').textContent = ls.solved ? 'Signal located' : 'Signal lost';
     const num = ls.daily ? `Lost Signal ${Econ.lostsignalNumber(ls.day)}` : 'Lost Signal';
     const sub = isSubscriber(), next = ls.daily ? 'Tomorrow brings a new puzzle.' : '';
+    if (ls.inRun) {                                                   // a round of the daily run: show the answer, then on to the next round
+      const last = daily.idx >= daily.modes.length - 1;
+      $('lsDone').hidden = false;
+      $('lsDone').innerHTML = `
+        <div class="lsresult">${d ? `<img class="koflag lsbig" src="${flagUrl(d, 80)}" srcset="${flagUrl(d, 160)} 2x" alt="" width="80" height="53">` : ''}
+          <div><h2>${esc(t.name)}</h2><p class="small muted">Capital: ${esc(t.capital)}</p></div></div>
+        <p class="lsverdict">${ls.solved ? `<span class="chip">${esc(rating)}</span> found in ${plural(n, 'clue', 'clues')}.` : 'The signal was lost. It was ' + esc(t.name) + '.'}</p>
+        <div class="btns"><button type="button" id="lsNextRound" class="primary">${last ? 'See results' : 'Next round'}</button></div>`;
+      $('lsNextRound').onclick = () => dailyExtraDone(t.name, ls.solved ? (ls.total - n + 1) / ls.total : 0, ls.solved);
+      requestAnimationFrame(() => { if (ls && ls.phase === 'done') { const gl = lsFitDone(); camGoal = { x: gl.x, y: gl.y, t: 0.8 }; visHT = gl.vis; } });
+      $('lsNextRound').focus({ preventScroll: true });
+      return;
+    }
     $('lsDone').hidden = false;
     $('lsDone').innerHTML = `
       <div class="lsresult">${d ? `<img class="koflag lsbig" src="${flagUrl(d, 80)}" srcset="${flagUrl(d, 160)} 2x" alt="" width="80" height="53">` : ''}
@@ -3955,8 +4015,8 @@
   lsAC = attachAC($('lsIn'), $('lsAc'), lsSubmit);
   $('lsGo').onclick = () => { const v = $('lsIn').value; if (v.trim()) lsSubmit(v); else lsMsg('Type a country first.', true); };
   $('lsNext').onclick = () => lsRevealNext('');
-  $('lsMenu').onclick = () => (ls && ls.phase === 'done') ? showMenu() : openLeave();
-  $('lsClose').onclick = () => showMenu();
+  $('lsMenu').onclick = () => (ls && ls.phase === 'done' && !ls.inRun) ? showMenu() : openLeave();
+  $('lsClose').onclick = () => daily ? openLeave() : showMenu();
   $('m-lostsignal').onclick = lsOpenSetup;
 
   mountBars();
@@ -3989,8 +4049,8 @@
     if (k === 'Escape' && profileIsOpen()) { closeProfile(); return; }
     if (k === 'Escape' && lbIsOpen()) { closeLB(); return; }
     if (k === 'Escape' && dailyIsOpen()) { closeDaily(); return; }
-    if (k === 'Escape' && (koPageIsOpen() || lsPageIsOpen())) { showMenu(); return; }
-    if (k === 'Escape' && state !== 'menu') { if (state === 'done') showMenu(); else openLeave(); return; }
+    if (k === 'Escape' && (koPageIsOpen() || lsPageIsOpen())) { if (daily) openLeave(); else showMenu(); return; }
+    if (k === 'Escape' && state !== 'menu') { if (state === 'done' && !(daily && (ko || ls))) showMenu(); else openLeave(); return; }
     if (leaveIsOpen()) return;                                 // the leave dialog is up: no game keys
     if (shareIsOpen() || lbIsOpen() || dailyIsOpen() || profileIsOpen() || shopIsOpen() || paywallIsOpen()) return;  // a full-screen page is up: no game keys
     if (e.target && e.target.tagName === 'INPUT') return;      // typing: leave game keys alone
@@ -4622,8 +4682,9 @@
   function openLeave() {
     if (state !== 'playing' && state !== 'success') return;
     if (persists()) return openPause();                          // All Countries has a real pause menu, and the run is kept
-    $('leaveText').textContent = ko ? 'Leave this game? It ends here, and a free game stays used for today.' : ls ? 'Leave this puzzle? It ends here, and a free puzzle stays used for today.' : daily
+    $('leaveText').textContent = daily
       ? `You're on round ${daily.idx + 1} of ${daily.modes.length}. If you leave, this run isn't saved and your score so far is lost.`
+      : ko ? 'Leave this game? It ends here, and a free game stays used for today.' : ls ? 'Leave this puzzle? It ends here, and a free puzzle stays used for today.'
       : `Your ${variant ? variant.name + ' (' + variant.tag + ')' : MODE_NAMES[mode]} score so far (${isSD() ? plural(rs.progress, 'round', 'rounds') + ' survived' : score.toLocaleString() + ' pts'}) is lost if you leave.`;
     setPaused(true);
     $('leave').classList.remove('hidden');

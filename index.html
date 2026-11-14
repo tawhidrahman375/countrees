@@ -157,7 +157,7 @@
   <div class="scene"><span class="wordmark">Countrees</span><div class="scenechip" id="sceneChip" hidden><b id="chipNo"></b><span>Resets in <span id="chipReset">--:--:--</span></span></div></div>
   <div class="sheet">
     <div class="container">
-      <section class="hero first rise" id="firstHero" hidden><h1>Beat 5 map games in 2 minutes</h1><p class="lead">Same five rounds for everyone today. One try, one score.</p><div class="herorow"><button id="firstStart" class="primary big">Start run</button></div><p class="small muted firstnote">Free · No account · One try a day</p></section>
+      <section class="hero first rise" id="firstHero" hidden><h1>Beat 5 map games in 2 minutes</h1><p class="lead">Countrees is a geography game. Fly a plane to countries, find flags, name borders. Same five rounds for everyone today. One try, one score.</p><div class="herorow"><button id="firstStart" class="primary big">Start run</button></div><p class="small muted firstnote">Free · No account · One try a day</p></section>
       <section class="hero rise" id="returnHero">
         <h1>Five rounds. Five different games.</h1>
         <p class="lead">Everyone gets the same run today: one attempt, one score, one streak. Fly, find flags, name borders and rank countries across a live world map.</p>
@@ -166,7 +166,7 @@
           <div class="stat" id="homeStreak"><svg class="ic fill" aria-hidden="true"><use href="#i-flame"/></svg><span class="col"><b id="menuStreak">0</b><small>day streak</small></span></div>
           <div class="stat"><span class="col"><b id="homeReset">--:--:--</b><small>until the next run</small></span></div>
         </div>
-        <div class="herorow tight"><button id="openLB" class="link">Your best runs</button><button id="openLSStats" class="link">Lost Signal stats</button></div>
+        <div class="herorow tight"><button id="toPractice" class="link">Practice modes</button><button id="openLB" class="link">Your best runs</button><button id="openLSStats" class="link">Lost Signal stats</button></div>
         <p class="small muted playsline" id="playsLine" hidden></p>
         <div id="resumeBar" class="panel resumebar" hidden role="status">
           <div class="rtext"><b id="resumeTitle">Run in progress</b><span id="resumeInfo"></span></div>
@@ -232,6 +232,11 @@
       <button id="lbGo">Save this run</button>
     </div>
     <div class="savemsg" id="lbStatus" role="status" aria-live="polite"></div>
+    <section class="panel nextup" id="nextUp" hidden aria-label="What to do next">
+      <div class="eyebrow">What's next</div>
+      <p id="nextUpText" class="small"></p>
+      <div class="btns"><button id="nextPractice" class="primary">Practise more modes</button><button id="nextPerks">See subscriber perks</button></div>
+    </section>
     <div class="btns">
       <button id="again" class="primary">Play again</button>
       <button id="shareBtn"><svg class="ic" aria-hidden="true"><use href="#i-share"/></svg><span id="shareLabel">Share</span></button>
