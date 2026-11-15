@@ -3328,6 +3328,12 @@
   }
 
   // ----- playing -----
+  // force-reset on entry: a flight (or anything before) must not leak camera, glide or input state into the map modes
+  function resetCameraState() {
+    keys.clear(); steer = null; stick = null; setBoostLatch(false);
+    camGoal = null; bank = 0; plane.vx = plane.vy = 0; trail.length = 0; trailLast = null;
+    pinch = null;
+  }
   function koBegin(cont, tier, vk, inRun) {
     const facts = koFacts(cont);
     let set;
@@ -3337,7 +3343,7 @@
     ko = { phase: 'pick', cont, tier, vk, set, facts, byCode: new Map(facts.map(r => [r.code, r])), round: 0, standing: facts.length, outIn: new Map(), dim, timers: [], answered: false, vis: 0, pick: null, hover: null, auto: false, inRun: !!inRun };
     mode = 'knockout'; if (!inRun) { daily = null; variant = null; rs = null; }
     completed = new Map(); missedMap = new Map(); wrongFlash.clear(); hiF = null; ringHint = null;
-    state = 'playing';
+    state = 'playing'; resetCameraState();
     if (!inRun) track('game_started', { mode: vk, continent: cont });
     document.body.classList.add('freecam');
     $('ko').classList.add('hidden'); $('menu').classList.add('hidden'); $('end').classList.add('hidden'); $('hud').hidden = true;
@@ -3749,7 +3755,7 @@
     mode = 'lostsignal'; koReset();
     if (!inRun) { daily = null; variant = null; rs = null; }
     completed = new Map(); missedMap = new Map(); wrongFlash.clear(); hiF = null; ringHint = null;
-    state = 'playing';
+    state = 'playing'; resetCameraState();
     if (!inRun) track('game_started', { mode: vk, tier, region: region || null });
     document.body.classList.add('freecam');
     $('ls').classList.add('hidden'); $('menu').classList.add('hidden'); $('end').classList.add('hidden'); $('hud').hidden = true;

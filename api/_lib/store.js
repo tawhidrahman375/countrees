@@ -154,6 +154,7 @@ const impl = {
   async deleteUser(uid) {
     const { error } = await db().auth.admin.deleteUser(uid);
     fail(error, 'delete user');
+    await require('./analytics').erase(uid);               // the same id is the PostHog distinct id; never throws
   }
 };
 

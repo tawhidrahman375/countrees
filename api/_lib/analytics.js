@@ -38,4 +38,25 @@ async function capture(event, userId, properties, seed) {
   }
 }
 
-module.exports = { capture, use, uuidFor };
+// Erase the player's PostHog person and events when their account is deleted. This needs a PostHog PERSONAL API key (person:write), which is
+// different from the public project key. Without POSTHOG_PERSONAL_API_KEY and POSTHOG_PROJECT_ID nothing is erased and a warning is logged.
+// Never throws and never waits longer than cfg.analyticsTimeoutMs: an erasure problem must not stop the account deletion.
+async function erase(userId) {
+  const key = process.env.POSTHOG_PERSONAL_API_KEY, project = process.env.POSTHOG_PROJECT_ID, s = settings();
+  if (!userId) return false;
+  if (!key || !project || !s || !s.host) { console.error('analytics: PostHog data for a deleted account was NOT erased (POSTHOG_PERSONAL_API_KEY / POSTHOG_PROJECT_ID not set)'); return false; }
+  const api = (process.env.POSTHOG_API_HOST || s.host.replace(/\/+$/, '').replace(/\.i\.posthog\.com$/, '.posthog.com'));       // the ingestion host has an ".i." the API host does not
+  const url = api + '/api/projects/' + encodeURIComponent(project) + '/persons/bulk_delete/';
+  const body = { distinct_ids: [userId], delete_events: true };
+  try {
+    if (override) { await override({ url, body, erase: true }); return true; }
+    const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key }, body: JSON.stringify(body), signal: AbortSignal.timeout(cfg.analyticsTimeoutMs) });
+    if (!r.ok) console.error('analytics: PostHog erase answered ' + r.status);
+    return r.ok;
+  } catch (e) {
+    console.error('analytics: PostHog erase failed (' + (e && e.name || 'error') + ')');
+    return false;
+  }
+}
+
+module.exports = { capture, erase, use, uuidFor };

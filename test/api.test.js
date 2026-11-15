@@ -356,6 +356,23 @@ describe('subscriber status: the signed webhook is the only way in', () => {
     let sent;
     beforeEach(() => { sent = []; analytics.use(async ({ body }) => { sent.push(body); }); });
     afterEach(() => analytics.use(null));
+
+    test('erases the PostHog person only when the personal key and project id are set, against the API host', async () => {
+      const calls = [];
+      analytics.use(async c => { calls.push(c); });
+      const keep = { k: process.env.POSTHOG_PERSONAL_API_KEY, p: process.env.POSTHOG_PROJECT_ID };
+      try {
+        delete process.env.POSTHOG_PERSONAL_API_KEY; delete process.env.POSTHOG_PROJECT_ID;
+        assert.equal(await analytics.erase('u1'), false); assert.equal(calls.length, 0);       // not configured: nothing is sent, and it does not throw
+        process.env.POSTHOG_PERSONAL_API_KEY = 'phx_test'; process.env.POSTHOG_PROJECT_ID = '123';
+        assert.equal(await analytics.erase('u1'), true);
+        assert.equal(calls[0].url, 'https://eu.posthog.com/api/projects/123/persons/bulk_delete/');   // ".i." (ingestion) is not the API host
+        assert.deepEqual(calls[0].body, { distinct_ids: ['u1'], delete_events: true });
+      } finally {
+        if (keep.k === undefined) delete process.env.POSTHOG_PERSONAL_API_KEY; else process.env.POSTHOG_PERSONAL_API_KEY = keep.k;
+        if (keep.p === undefined) delete process.env.POSTHOG_PROJECT_ID; else process.env.POSTHOG_PROJECT_ID = keep.p;
+      }
+    });
     const paid = over => Object.assign({ id: 'cs_1', object: 'checkout.session', mode: 'subscription', subscription: 'sub_1', client_reference_id: 'u1', customer: 'cus_1', currency: 'usd', amount_total: 499 }, over || {});
     const consenting = plan => sub({ metadata: { supabase_user_id: 'u1', plan, analytics_consent: '1' } });
 

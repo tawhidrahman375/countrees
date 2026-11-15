@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://cdn.tailwindcss.com https://code.jquery.com https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2/dist/umd/supabase.js; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' https://flagcdn.com data:; connect-src 'self' https://api.stripe.com https://jqlotapclvxyupmivjmz.supabase.co https://eu.i.posthog.com https://cdn.jsdelivr.net">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/posthog-js@1.435.8/dist/array.no-external.js https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2/dist/umd/supabase.js; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' https://flagcdn.com data:; connect-src 'self' https://api.stripe.com https://jqlotapclvxyupmivjmz.supabase.co https://eu.i.posthog.com https://cdn.jsdelivr.net/npm/world-atlas@2/; object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
 <meta name="theme-color" content="#F4EEDF">
 <meta name="mobile-web-app-capable" content="yes">
@@ -12,7 +12,7 @@
 <meta name="format-detection" content="telephone=no">
 <title>Countrees: Geography Games</title>
 <!-- PostHog JS, pinned to one exact version and checked against an SRI hash. Loading it sends nothing: analytics.js calls posthog.init() only after the player accepts the consent banner.
-     To upgrade: change the version, recompute the hash (sha256, base64) of that exact file, and keep it on cdn.jsdelivr.net, which the CSP already allows. -->
+     To upgrade: change the version, recompute the hash (sha256, base64) of that exact file, and update the exact URL in the CSP script-src (the meta tag above and vercel.json), which lists each jsDelivr file by path. -->
 <script src="https://cdn.jsdelivr.net/npm/posthog-js@1.435.8/dist/array.no-external.js" integrity="sha256-Ix1bB81g0mbQm2fVzrrsU0UAkHaO6uVIPNVah0xI2ek=" crossorigin="anonymous" defer></script>
 <link rel="icon" href="/favicon.ico" sizes="48x48">
 <link rel="icon" type="image/png" href="/icon-192.png" sizes="192x192">
