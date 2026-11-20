@@ -69,6 +69,7 @@
   // Every tunable number for these modes lives in RUN_CONFIG. null means "no limit".
   // ============================================================
   const RUN_CONFIG = {
+    mapLoad: { timeoutSec: 15 },                         // one map download may take this long before the next source is tried; a hung request must never leave the loading screen up
     resume: { hours: 24, saveEverySec: 3 },              // a saved run older than this is dropped
     dailyExtra: { pts: 1000 },                           // Lost Signal and Country Knockout as a round of the daily run: the most a round pays (never above player.js validation.maxScorePerRound)
     capital: { hintTimePenalty: 5 },                   // Capital Dash: seconds a hint takes off the clock in a RANKED run. There is no ranked Capital Dash yet, so today this never applies. The clock itself is allTimer below
@@ -343,7 +344,8 @@
   async function loadWorld() {
     for (const u of ['https://cdn.jsdelivr.net/npm/world-atlas@2/countries-50m.json',
                      'https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json']) {
-      try { const r = await fetch(u); if (r.ok) return await r.json(); } catch (e) {}
+      const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), RUN_CONFIG.mapLoad.timeoutSec * 1000);
+      try { const r = await fetch(u, { signal: ctl.signal }); if (r.ok) return await r.json(); } catch (e) {} finally { clearTimeout(timer); }
     }
     throw new Error('no map');
   }
@@ -4810,9 +4812,8 @@
   document.querySelectorAll('#menu button.moderow').forEach(b => { b.disabled = true; });
   resize();
   loadWorld().then(w => {
-    prep(w); requestAnimationFrame(frame);
-    document.body.classList.remove('maploading');
-    Loading.hide();
+    try { prep(w); requestAnimationFrame(frame); }
+    finally { Loading.hide(); document.body.classList.remove('maploading'); }   // whatever prep does, the loading screen always comes down
     document.querySelectorAll('#menu button.moderow').forEach(b => { b.disabled = false; });
     setBusy($('openDaily'), false);
     refreshFirstVisit();
