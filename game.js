@@ -69,7 +69,7 @@
   // Every tunable number for these modes lives in RUN_CONFIG. null means "no limit".
   // ============================================================
   const RUN_CONFIG = {
-    mapLoad: { timeoutSec: 15 },                         // one map download may take this long before the next source is tried; a hung request must never leave the loading screen up
+    mapLoad: { timeoutSec: 15, showLoadingAfterMs: 300 },                         // one map download may take this long before the next source is tried; a hung request must never leave the loading screen up
     resume: { hours: 24, saveEverySec: 3 },              // a saved run older than this is dropped
     dailyExtra: { pts: 1000 },                           // Lost Signal and Country Knockout as a round of the daily run: the most a round pays (never above player.js validation.maxScorePerRound)
     capital: { hintTimePenalty: 5 },                   // Capital Dash: seconds a hint takes off the clock in a RANKED run. There is no ranked Capital Dash yet, so today this never applies. The clock itself is allTimer below
@@ -221,7 +221,9 @@
   // full-screen loading state: the mascot floats (see #loading). Loading.show('Saving…') from anywhere, Loading.hide() when done
   const Loading = {
     show(text) { const el = $('loading'); el.querySelector('.loadtext').textContent = text || 'Loading…'; el.classList.remove('hidden'); },
-    hide() { $('loading').classList.add('hidden'); },
+    // showAfter: only appears if the work is still going after ms, so a near-instant (cached) load never flashes the screen. hide() cancels a pending show.
+    showAfter(ms, text) { clearTimeout(this.timer); this.timer = setTimeout(() => this.show(text), ms); },
+    hide() { clearTimeout(this.timer); $('loading').classList.add('hidden'); },
   };
   // result toast pieces: the icon comes from the toast state, never colour alone
   const setBig = text => { $('tbig').innerHTML = ICON($('toast').classList.contains('miss') ? 'cross' : 'check') + '<span>' + esc(text) + '</span>'; };
@@ -4809,6 +4811,7 @@
   }
 
   document.body.classList.add('maploading');
+  Loading.showAfter(RUN_CONFIG.mapLoad.showLoadingAfterMs);
   document.querySelectorAll('#menu button.moderow').forEach(b => { b.disabled = true; });
   resize();
   loadWorld().then(w => {
