@@ -780,3 +780,26 @@
   #lsCopy { min-width: 148px; justify-content: center; }
   #lsCopy.copied { color: var(--correct); border-color: var(--correct); }
   .lsverdict { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); font-weight: 600; margin: var(--sp-3) 0; }
+  /* practice list: Classic hero card, and variants grouped as chips under their parent mode */
+  ul.modelist.featured { border-top: 0; }
+  ul.modelist.featured li { border: 2px solid var(--ink); border-radius: var(--r-md, 12px); background: var(--paper-100); box-shadow: 0 3px 0 var(--ink); }
+  li.hero-mode button.moderow { min-height: 96px; padding: var(--sp-4) var(--sp-3); }
+  li.hero-mode .modeglyph { width: 64px; height: 64px; background: var(--accent-soft, var(--paper-200, var(--paper-100))); }
+  li.hero-mode .modeglyph svg { width: 40px; height: 40px; }
+  li.hero-mode .mtext .mt { font-size: var(--fs-28); letter-spacing: -0.02em; }
+  li.hero-mode button.moderow { grid-template-columns: 64px minmax(0, 1fr) auto 64px; }
+  .tag-flagship { font-size: var(--fs-12); font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--on-accent); background: var(--accent); border: 1px solid var(--ink); border-radius: var(--r-sm); padding: 0 var(--sp-2); }
+  .modechips { display: flex; flex-wrap: wrap; gap: var(--sp-2); padding: 0 var(--sp-2) var(--sp-3) calc(48px + var(--sp-4) + var(--sp-2)); }
+  button.modechip { min-height: 36px; padding: 0 var(--sp-3); gap: var(--sp-2); font-size: var(--fs-14); font-weight: 700; background: var(--paper-100); border: 1px solid var(--ink-3); border-radius: 999px; }
+  button.modechip .mt { display: inline-flex; align-items: center; gap: var(--sp-1); }
+  button.modechip .best { min-width: 0; font-size: var(--fs-12); }
+  @media (hover: hover) and (pointer: fine) { button.modechip:hover:not(:disabled) { border-color: var(--ink); } }
+  @media (max-width: 640px) { .modechips { padding-left: calc(40px + var(--sp-4) + var(--sp-2)); } li.hero-mode button.moderow { grid-template-columns: 56px minmax(0, 1fr) auto; } li.hero-mode .modeglyph { width: 56px; height: 56px; } }
+  /* loading screen: the mascot is the indicator (float 2s, soft pulse 3s as the blink). Reuses the .scrim overlay */
+  .scrim.loading { z-index: 60; }
+  .loadbox { display: flex; flex-direction: column; align-items: center; gap: var(--sp-3); }
+  .mascot { width: 120px; height: auto; animation: mascotFloat 2s ease-in-out infinite, mascotPulse 3s ease-in-out -.8s infinite; }
+  .loadtext { margin: 0; font-size: var(--fs-14); color: var(--ink-2); }
+  @keyframes mascotFloat { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
+  @keyframes mascotPulse { 0%, 100% { opacity: 1; } 50% { opacity: .85; } }
+  @media (prefers-reduced-motion: reduce) { .mascot { animation: none; } }

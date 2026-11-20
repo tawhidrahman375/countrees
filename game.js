@@ -217,6 +217,11 @@
     if (on) { if (label) { el.dataset.label = el.textContent; el.textContent = label; } el.setAttribute('aria-busy', 'true'); }
     else { el.removeAttribute('aria-busy'); if (el.dataset.label != null) { el.textContent = el.dataset.label; delete el.dataset.label; } }
   };
+  // full-screen loading state: the mascot floats (see #loading). Loading.show('Saving…') from anywhere, Loading.hide() when done
+  const Loading = {
+    show(text) { const el = $('loading'); el.querySelector('.loadtext').textContent = text || 'Loading…'; el.classList.remove('hidden'); },
+    hide() { $('loading').classList.add('hidden'); },
+  };
   // result toast pieces: the icon comes from the toast state, never colour alone
   const setBig = text => { $('tbig').innerHTML = ICON($('toast').classList.contains('miss') ? 'cross' : 'check') + '<span>' + esc(text) + '</span>'; };
   const setPts = t => { $('tpts').innerHTML = t ? '<b>' + esc(t) + '</b>' : ''; };
@@ -1977,6 +1982,7 @@
     $('md-all-chill').textContent = 'The same flight with no lives and unlimited hints. Nothing ends the run early. Has its own board.';
     $('md-corridor-sd').textContent = `One crash ends the run. Endless rounds that get harder, a clock that shrinks from ${T.start} to ${T.end} seconds, ${plural(V['corridor-sd'].hints, 'hint', 'hints')}. Hold Shift to sprint. Ranked on rounds survived, then score.`;
     $('md-corridor-chill').textContent = `Reach the green country. Its neighbours are red: touch one and you crash. Find the safe gap. Hold Shift to sprint: the red zones grow ${sprintPct}% on each side while you do. ${MODES.corridor.rounds} rounds, ${LIMITS.corridor} seconds each.`;
+    for (const id of ['all-chill', 'corridor-sd', 'mystery']) { const b = $('m-' + id), d = $('md-' + id); if (b && d) b.title = d.textContent; }   // chips show their description as a tooltip
   }
 
   // a saved All Countries run is offered before it can be replaced
@@ -2054,6 +2060,7 @@
     if (!LB || !run || run.submitted || run.score <= 0) return;
     const btn = $('lbGo');
     btn.disabled = true; setBusy(btn, true, 'Saving…'); setStatus($('lbStatus'), '');
+    Loading.show('Saving…');
     try {
       if (pendingSettle) await pendingSettle;                    // an online row comes from a run the server has already settled
       const prof = await LB.getProfile();
@@ -2066,6 +2073,8 @@
       console.error(e);
       setBusy(btn, false); btn.disabled = false;
       setStatus($('lbStatus'), ((e && e.message) || "Couldn't save this run.") + ' Fix the name if needed, then try again.', true);
+    } finally {
+      Loading.hide();
     }
   }
 
@@ -4803,9 +4812,10 @@
   loadWorld().then(w => {
     prep(w); requestAnimationFrame(frame);
     document.body.classList.remove('maploading');
+    Loading.hide();
     document.querySelectorAll('#menu button.moderow').forEach(b => { b.disabled = false; });
     setBusy($('openDaily'), false);
     refreshFirstVisit();
     setMapStatus('');
-  }).catch(e => { console.error(e); setBusy($('openDaily'), false); $('err').style.display = 'block'; });
+  }).catch(e => { console.error(e); Loading.hide(); setBusy($('openDaily'), false); $('err').style.display = 'block'; });
 })();
