@@ -16,7 +16,7 @@
   function $(id) { return document.getElementById(id); }
   var el = {
     count: $('proCount'), fill: $('proFill'), gone: $('proGone'), form: $('proForm'), done: $('proDone'), err: $('proErr'), go: $('proGo'),
-    email: $('proEmail'), mode: $('proMode'), why: $('proWhy'),
+    email: $('proEmail'), emailField: $('proEmailField'), mode: $('proMode'), why: $('proWhy'),
     fbForm: $('fbForm'), fbDone: $('fbDone'), fbErr: $('fbErr'), fbGo: $('fbGo'), fbEmail: $('fbEmail'), fbMode: $('fbMode'), fbMsg: $('fbMsg')
   };
 
@@ -86,7 +86,7 @@
   document.addEventListener('visibilitychange', function () { if (!document.hidden) refresh(); });
 
   // ---- Web3Forms ----
-  function send(form, subject) {
+  function send(form, subject, extra) {
     var data = {};
     Array.prototype.forEach.call(form.elements, function (f) {
       if (!f.name || (f.type === 'checkbox' && !f.checked && f.name !== 'botcheck')) return;
@@ -94,6 +94,7 @@
     });
     if (!data.botcheck) delete data.botcheck;
     data.access_key = P.web3forms.accessKey;
+    if (extra) Object.keys(extra).forEach(function (k) { data[k] = extra[k]; });
     data.subject = subject;
     data.from_name = 'Countrees';
     return fetch(P.web3forms.url, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(data) })
@@ -105,14 +106,21 @@
   function plural(n) { return n + (n === 1 ? ' spot' : ' spots') + ' left'; }
 
   // ---- claim ----
-  // Three steps, in order: 1) POST /api/proclaim makes the account, marks it Pro and takes the spot. 2) Auth.signInEmail sends the magic link (the same
-  // email link the Sign in button uses), which signs them in to that account. 3) Web3Forms tells the owner. Each step that worked is remembered, so a
-  // retry after a failure never takes a second spot or sends a second link.
+  // Signed in (Auth.ready has read the stored session, the same getSession call auth.js makes): the email box is hidden and one press sends
+  // POST /api/proclaim with the access token. The server grants that account Pro and takes the spot. No magic link.
+  // Not signed in: 1) POST /api/proclaim with the email makes the account, marks it Pro and takes the spot. 2) Auth.signInEmail sends the magic link
+  // (the same email link the Sign in button uses), which signs them in to that account. Then, either way, Web3Forms tells the owner.
+  // Each step that worked is remembered, so a retry after a failure never takes a second spot or sends a second link.
   var done = { email: '', spot: false, left: null, link: false };
+  function signedIn() { return !!(window.Auth && Auth.configured() && Auth.signedIn()); }
+  function applyAuth() { el.emailField.hidden = signedIn(); }
+  if (window.Auth) { Auth.ready.then(applyAuth); Auth.onChange(applyAuth); }
+
   function claimErrorText(e) {
     if (e && e.code === 'sold_out') return null;
     if (e && e.code === 'bad_email') return e.message;
     if (e && e.code === 'rate_limited') return 'Too many tries. Wait a little and try again.';
+    if (e && e.code === 'signed_out') return 'Your sign-in has expired. Sign in again.';
     if (!done.spot) return 'Could not claim a spot. Check your connection and try again.';
     if (!done.link) return 'Your spot is held, but the sign-in email did not send. Press Claim again.';
     return 'Your spot is held, but the confirmation did not send. Press Claim again.';
@@ -120,19 +128,22 @@
   el.form.addEventListener('submit', function (e) {
     e.preventDefault();
     if (claimInFlight) return;
-    var email = el.email.value.trim();
+    var member = signedIn(), email = member ? Auth.email() : el.email.value.trim();
     el.email.removeAttribute('aria-invalid'); el.err.textContent = '';
-    if (!validEmail(email)) { el.email.setAttribute('aria-invalid', 'true'); el.err.textContent = 'Enter a valid email so we can send your access.'; el.email.focus(); return; }
-    if (!window.Auth || !Auth.configured()) { el.err.textContent = 'Accounts are not available right now. Try again later.'; return; }
-    if (done.email !== email.toLowerCase()) done = { email: email.toLowerCase(), spot: false, left: null, link: false };
+    if (!member) {
+      if (!validEmail(email)) { el.email.setAttribute('aria-invalid', 'true'); el.err.textContent = 'Enter a valid email so we can send your access.'; el.email.focus(); return; }
+      if (!window.Auth || !Auth.configured()) { el.err.textContent = 'Accounts are not available right now. Try again later.'; return; }
+    }
+    if (done.email !== email.toLowerCase()) done = { email: email.toLowerCase(), spot: false, left: null, link: member };
     claimInFlight = true; busy(el.go, true);
 
     var p = Promise.resolve();
-    if (!done.spot) p = p.then(function () { return Auth.api('POST', 'proclaim', { email: email }, { guest: true }); }).then(function (r) { done.spot = true; done.left = r.already ? null : r.left; });
+    if (!done.spot) p = p.then(function () { return Auth.api('POST', 'proclaim', member ? {} : { email: email }, { guest: !member }); }).then(function (r) { done.spot = true; done.left = r.already ? null : r.left; });
     if (!done.link) p = p.then(function () { return Auth.signInEmail(email); }).then(function () { done.link = true; });
-    p.then(function () { return send(el.form, 'New Pro Claim - ' + plural(done.left != null ? done.left : Math.max(0, remaining || 0))); })
+    p.then(function () { return send(el.form, 'New Pro Claim - ' + plural(done.left != null ? done.left : Math.max(0, remaining || 0)), member ? { email: email } : null); })
       .then(function () {
         claimed = true; markClaimed(); showClaimed(); claimInFlight = false; busy(el.go, false); render(done.left != null ? done.left : remaining);
+        el.done.textContent = member ? "You're in. Pro is unlocked on your account." : "You're in. Check your email.";
         el.done.setAttribute('tabindex', '-1'); el.done.focus();
       })
       .catch(function (err) {

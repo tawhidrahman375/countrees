@@ -301,6 +301,21 @@ describe('subscriber status: the signed webhook is the only way in', () => {
     assert.equal(fake._players.get(fake._emails.get('late@example.com')).pro_granted_at, null);
   });
 
+  test('free Pro claim, signed in: the token alone grants Pro with no email, a subscriber spends no spot, a bad token is refused', async () => {
+    const claim = o => H.call(proclaimApi, Object.assign({ method: 'POST', body: {} }, o));
+    const players = require('../api/_lib/players');
+    const r = await claim({ token: H.tokenFor('m1') });
+    assert.equal(r.status, 200); assert.equal(r.json.left, 9);
+    assert.equal(players.hasAccess(fake._players.get('m1')), true);
+    assert.equal(fake._emails.size, 0);                                              // no account was looked up by email
+    assert.equal((await claim({ token: H.tokenFor('m1') })).json.already, true); assert.equal(fake._spots, 9);
+    await players.getOrCreate('m2'); await store.setBilling('m2', { subscriber: true, subscription_status: 'active' });
+    assert.equal((await claim({ token: H.tokenFor('m2') })).json.already, true);     // already subscribed: no spot, no grant
+    assert.equal(fake._spots, 9); assert.equal(fake._players.get('m2').pro_granted_at || null, null);
+    assert.equal((await claim({ token: 'not-a-real-token-xxxxxxxx' })).status, 401);
+    assert.equal((await claim({ body: {} })).status, 400);                           // a guest still needs an email
+  });
+
   test('guest checkout: no sign-in needed for either plan, the consent checkbox stays, and the account comes from the Stripe email', async () => {
     for (const plan of ['monthly', 'yearly']) {
       const r = await H.call(checkoutApi, { method: 'POST', body: { plan } });
