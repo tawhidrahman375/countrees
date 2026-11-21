@@ -2013,6 +2013,19 @@
   const closeAsk = () => $('ask').classList.add('hidden');
   const askIsOpen = () => !$('ask').classList.contains('hidden');
   for (const r of MENU_ROWS) $('m-' + r.id).onclick = () => r.vk ? startVariant(r.vk) : newGame(r.mode);
+  // Practice grid density: roomy cards or compact tiles (remembered on this device)
+  (() => {
+    const sec = $('practiceSec'), btns = [...document.querySelectorAll('.viewseg button')];
+    const set = v => {
+      if (!btns.some(b => b.dataset.view === v)) v = 'roomy';
+      sec.classList.toggle('compact', v !== 'roomy'); sec.classList.toggle('flat', v === 'flat');       // flat = one grid, no headers
+      for (const b of btns) b.setAttribute('aria-pressed', b.dataset.view === v);
+      try { localStorage.setItem('practiceView', v); } catch (e) {}
+    };
+    let saved = null; try { saved = localStorage.getItem('practiceView'); } catch (e) {}
+    set(saved);       // unknown or missing (first visit) falls back to roomy
+    for (const b of btns) b.onclick = () => set(b.dataset.view);
+  })();
   $('resumeGo').onclick = () => { const sv = loadSaved(); if (sv) resumeRun(sv); else refreshResume(); };
   $('resumeDrop').onclick = () => { clearSaved(); refreshResume(); };
   $('again').onclick = () => newGame();

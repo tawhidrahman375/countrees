@@ -795,6 +795,78 @@
   button.modechip .best { min-width: 0; font-size: var(--fs-12); }
   @media (hover: hover) and (pointer: fine) { button.modechip:hover:not(:disabled) { border-color: var(--ink); } }
   @media (max-width: 640px) { .modechips { padding-left: calc(40px + var(--sp-4) + var(--sp-2)); } li.hero-mode button.moderow { grid-template-columns: 56px minmax(0, 1fr) auto; } li.hero-mode .modeglyph { width: 56px; height: 56px; } }
+
+  /* ---- Practice as a square card grid (TEST: delete this block to go back to the list) ---- */
+  .grouphead { display: block; padding: 0; margin: var(--sp-6, 32px) 0 var(--sp-3); }
+  .grouphead .colhead { display: none; }
+  ul.modelist { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr)); gap: var(--sp-3); border-top: 0; }
+  ul.modelist li { display: flex; flex-direction: column; position: relative; border: 1px solid var(--paper-300); border-radius: var(--r-md, 12px); background: var(--paper-100); box-shadow: none; }
+  @media (min-width: 641px) { ul.modelist li { min-height: 216px; } }
+  ul.modelist li .modechips { flex-direction: column; flex-wrap: nowrap; gap: var(--sp-2); }
+  ul.modelist li button.modechip { width: 100%; max-width: 100%; justify-content: space-between; align-items: center; flex-wrap: nowrap; padding: var(--sp-2) var(--sp-3); border-radius: var(--r-md, 12px); }
+  ul.modelist li button.modechip .mt { flex: 1 1 0; min-width: 0; flex-wrap: wrap; row-gap: 2px; text-align: left; }
+  ul.modelist li button.moderow { flex: 1 1 auto; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto 1fr auto; align-items: start; align-content: stretch; gap: var(--sp-3);
+    min-height: 0; padding: var(--sp-4); border-radius: var(--r-md, 12px); }
+  ul.modelist li button.moderow .modeglyph { grid-column: 1; grid-row: 1; width: 48px; height: 48px; justify-self: start; }
+  ul.modelist li button.moderow .best { grid-column: 2; grid-row: 1; text-align: right; }
+  ul.modelist li button.moderow .mtext { grid-column: 1 / -1; grid-row: 2; min-width: 0; }
+  ul.modelist li button.moderow .mtext .mt { flex-wrap: wrap; row-gap: var(--sp-1); font-size: var(--fs-20); }
+  ul.modelist li button.moderow .mtext .md { max-width: none; }
+  ul.modelist li button.moderow .playcue { display: inline-flex; grid-column: 1 / -1; grid-row: 3; justify-content: flex-start; align-self: end; }
+  ul.modelist li .modechips { padding: 0 var(--sp-4) var(--sp-4); position: relative; z-index: 1; }
+  ul.modelist li.hero-mode { border: 2px solid var(--ink); box-shadow: 0 3px 0 var(--ink); }
+  ul.modelist li.hero-mode button.moderow { grid-template-columns: minmax(0, 1fr) auto; padding: var(--sp-4); min-height: 0; }
+  ul.modelist li.hero-mode .modeglyph { width: 48px; height: 48px; }
+  ul.modelist li.hero-mode .modeglyph svg { width: 32px; height: 32px; }
+  ul.modelist li.hero-mode .mtext .mt { font-size: var(--fs-20); letter-spacing: 0; }
+  @media (hover: hover) and (pointer: fine) { ul.modelist li:not(.hero-mode):hover { border-color: var(--ink); } }
+
+  /* ---- Compact variant: add class "compact" to #practiceSec (toggle button in the Practice header) ---- */
+  .viewseg { display: inline-flex; flex-wrap: wrap; gap: var(--sp-1); margin: var(--sp-1) 0 var(--sp-2); }
+  .viewseg button { min-height: 0; padding: 3px var(--sp-3); font-size: var(--fs-12); font-weight: 700; background: var(--paper-100); border: 1px solid var(--ink-3); border-radius: 999px; color: var(--ink); }
+  .viewseg button[aria-pressed="true"] { background: var(--ink); color: var(--paper-100); border-color: var(--ink); }
+  @media (hover: hover) and (pointer: fine) { .viewseg button:hover { border-color: var(--ink); } }
+  .chipglyph { display: none; }
+
+  /* ---- Flat variant (class "compact flat" on #practiceSec): no headers, one uniform grid of small cards ---- */
+  .practice.flat:not([hidden]) { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-2); align-items: stretch; }
+  .practice.flat > :not(ul.modelist) { grid-column: 1 / -1; }
+  .practice.flat .grouphead { display: none; }
+  .practice.flat ul.modelist, .practice.flat ul.modelist li, .practice.flat .modechips { display: contents; }
+  .practice.compact.flat ul.modelist li button.moderow, .practice.compact.flat ul.modelist li button.modechip {
+    display: grid; grid-template-columns: 32px minmax(0, 1fr); grid-template-rows: auto; align-items: start; justify-content: stretch; gap: var(--sp-2);
+    width: 100%; min-height: 84px; padding: var(--sp-3); text-align: left; background: var(--paper-100); border: 1px solid var(--paper-300); border-radius: var(--r-sm); font-weight: 400; }
+  .practice.flat li.hero-mode button.moderow { border-color: var(--ink); }
+  .practice.flat button.moderow .playcue { display: none; }
+  .practice.flat button.moderow .modeglyph, .practice.flat .chipglyph { grid-column: 1; grid-row: 1; align-self: center; }
+  .practice.flat button.moderow .mtext { grid-column: 2; grid-row: 1; align-self: center; }
+  .practice.flat .chipglyph { display: flex; width: 32px; height: 32px; }
+  .practice.flat .chipglyph svg { width: 22px; height: 22px; }
+  .practice.flat button.modechip .mt { grid-column: 2; align-self: center; font-size: var(--fs-14); font-weight: 700; flex-wrap: wrap; }
+  .practice.flat #m-all-chill .mt::before { content: 'All Countries:'; }
+  .practice.flat #m-corridor-sd .mt::before, .practice.flat #m-mystery .mt::before { content: 'Corridor:'; }
+  @media (hover: hover) and (pointer: fine) { .practice.flat button.moderow:hover:not(:disabled), .practice.flat button.modechip:hover:not(:disabled) { border-color: var(--ink); } }
+  @media (max-width: 640px) { .practice.flat:not([hidden]) { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .practice.compact .grouphead { margin: var(--sp-4) 0 var(--sp-2); }
+  .practice.compact ul.modelist { grid-template-columns: repeat(auto-fill, minmax(min(100%, 140px), 1fr)); gap: var(--sp-2); }
+  .practice.compact ul.modelist li { min-height: 0; border-radius: var(--r-sm); }
+  .practice.compact ul.modelist li.hero-mode { border-width: 1px; box-shadow: none; border-color: var(--ink); }
+  .practice.compact ul.modelist li button.moderow { grid-template-columns: 32px minmax(0, 1fr); grid-template-rows: auto auto; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3); border-radius: var(--r-sm); }
+  .practice.compact ul.modelist li button.moderow .modeglyph { width: 32px; height: 32px; grid-column: 1; grid-row: 1; }
+  .practice.compact ul.modelist li button.moderow .modeglyph svg { width: 22px; height: 22px; }
+  .practice.compact ul.modelist li.hero-mode .modeglyph { width: 32px; height: 32px; }
+  .practice.compact ul.modelist li.hero-mode .modeglyph svg { width: 22px; height: 22px; }
+  .practice.compact ul.modelist li button.moderow .best,
+  .practice.compact ul.modelist li button.moderow .mtext .md { display: none; }
+  .practice.compact ul.modelist li button.moderow .mtext { grid-column: 2; grid-row: 1; align-self: center; }
+  .practice.compact ul.modelist li button.moderow .mtext .mt,
+  .practice.compact ul.modelist li.hero-mode .mtext .mt { font-size: var(--fs-14); gap: var(--sp-1); }
+  .practice.compact ul.modelist li button.moderow .playcue { grid-column: 1 / -1; grid-row: 2; font-size: var(--fs-12); }
+  .practice.compact ul.modelist li .modechips { padding: 0 var(--sp-3) var(--sp-2); flex-direction: row; flex-wrap: wrap; gap: var(--sp-1); }
+  .practice.compact ul.modelist li button.modechip { width: 100%; min-height: 26px; padding: 2px var(--sp-2); font-size: var(--fs-12); border-radius: var(--r-sm); }
+  .practice.compact ul.modelist li button.modechip .mt { gap: var(--sp-1); }
+  .practice.compact ul.modelist li button.modechip .best { display: none; }
+  .practice.compact .tag-default, .practice.compact .tag-ranked, .practice.compact .tag-flagship, .practice.compact .tag-locked { font-size: 10px; padding: 0 var(--sp-1); }
   /* loading screen: the mascot is the indicator (float 2s, soft pulse 3s as the blink). Reuses the .scrim overlay */
   .scrim.loading { z-index: 60; }
   .loadbox { display: flex; flex-direction: column; align-items: center; gap: var(--sp-3); }
