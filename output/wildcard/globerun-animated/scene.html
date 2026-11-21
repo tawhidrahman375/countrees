@@ -1,0 +1,524 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Globe run</title>
+<style>html,body{margin:0;background:#5fb3ee;overflow:hidden}canvas{display:block;width:1080px;height:1920px}</style>
+</head><body>
+<canvas id="c" width="1080" height="1920"></canvas>
+<script src="/lib/d3-array.min.js"></script>
+<script src="/lib/d3-geo.min.js"></script>
+<script src="/lib/topojson-client.min.js"></script>
+<script src="/config.js"></script>
+<script>
+'use strict';
+// Deterministic renderer: window.frame(i) paints frame i (t = i / FPS) and nothing depends on the wall clock.
+// Two stages: geoInit(run) builds the geometry and returns the plan (distances and multipliers, the numbers the voiceover quotes);
+// setTimeline(tl) receives the finished timeline (times come from the real voiceover durations) and the flag images, then frames can be drawn.
+const { CFG, RUNS } = GR;
+const W = CFG.W, H = CFG.H, FPS = CFG.FPS, KM = CFG.stencilKm, LAY = CFG.lay;
+const canvas = document.getElementById('c'), ctx = canvas.getContext('2d');
+const SANS = "'Segoe UI Black','Segoe UI Emoji',sans-serif", SEMI = "'Segoe UI Semibold','Segoe UI Emoji',sans-serif";
+const NAVY = '#0b1d4d', YELLOW = '#ffd21f';
+
+// ---------------------------------------------------------------- maths
+const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
+const lerp = (a, b, k) => a + (b - a) * k;
+const smooth = x => { x = clamp(x); return x * x * (3 - 2 * x); };
+const eOut = x => 1 - Math.pow(1 - clamp(x), 3);
+const eIO = x => { x = clamp(x); return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2; };
+const eBack = x => { x = clamp(x); const c1 = 1.70158, c3 = c1 + 1; return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2); };
+const hash = n => { n = Math.imul(n ^ (n >>> 16), 0x45d9f3b); n = Math.imul(n ^ (n >>> 16), 0x45d9f3b); return ((n ^ (n >>> 16)) >>> 0) / 4294967296; };
+const RAD = Math.PI / 180;
+const hexRgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+
+// ---------------------------------------------------------------- geometry state
+let RUN, WORLD, FEATS, MESH, G = null;     // G holds the rasters and the plan
+const NX = Math.round(360 / CFG.grid.step), NY = Math.round(180 / CFG.grid.step);
+const TX = Math.round(360 / CFG.grid.texStep), TY = Math.round(180 / CFG.grid.texStep);
+
+function rasterMask(features, w, h) {   // 1 where the features cover the cell centre, drawn on an equirectangular canvas
+  const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d');
+  const proj = d3.geoEquirectangular().scale(w / (2 * Math.PI)).translate([w / 2, h / 2]);
+  g.fillStyle = '#fff'; g.beginPath(); const p = d3.geoPath(proj, g); features.forEach(f => p(f)); g.fill();
+  const px = g.getImageData(0, 0, w, h).data, m = new Uint8Array(w * h);
+  for (let i = 0; i < m.length; i++) m[i] = px[i * 4 + 3] > 127 ? 1 : 0;
+  return m;
+}
+function paintCell(mask, w, h, lat, lon, n) {
+  const i0 = Math.floor((lon + 180) / (360 / w)), j0 = Math.floor((90 - lat) / (180 / h));
+  for (let dj = -n; dj <= n; dj++) for (let di = -n; di <= n; di++) { const i = (i0 + di + w) % w, j = clamp(j0 + dj, 0, h - 1); mask[j * w + i] = 1; }
+}
+const cellLat = j => 90 - (j + 0.5) * CFG.grid.step, cellLon = i => -180 + (i + 0.5) * CFG.grid.step;
+const cellArea = j => { const s = CFG.grid.step * RAD; return KM * KM * s * (Math.sin((cellLat(j) + CFG.grid.step / 2) * RAD) - Math.sin((cellLat(j) - CFG.grid.step / 2) * RAD)); };
+
+// geodesic distance from the seed cells to every cell: Dijkstra over a 16-neighbour stencil with great-circle edge lengths (error well under 1%)
+function distanceField(seed) {
+  const D = new Float32Array(NX * NY).fill(Infinity);
+  const OFF = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1], [2, 1], [2, -1], [-2, 1], [-2, -1], [1, 2], [1, -2], [-1, 2], [-1, -2]];
+  const cost = new Float64Array(NY * OFF.length);
+  for (let j = 0; j < NY; j++) for (let k = 0; k < OFF.length; k++) {
+    const [dx, dy] = OFF[k], j2 = j + dy; if (j2 < 0 || j2 >= NY) { cost[j * 16 + k] = Infinity; continue; }
+    const a = cellLat(j) * RAD, b = cellLat(j2) * RAD, dl = dx * CFG.grid.step * RAD;
+    cost[j * 16 + k] = KM * Math.acos(clamp(Math.sin(a) * Math.sin(b) + Math.cos(a) * Math.cos(b) * Math.cos(dl), -1, 1));
+  }
+  let cap = 1 << 22, hk = new Float32Array(cap), hv = new Int32Array(cap), hn = 0;
+  const push = (k, v) => {
+    if (hn === cap) { cap *= 2; const nk = new Float32Array(cap), nv = new Int32Array(cap); nk.set(hk); nv.set(hv); hk = nk; hv = nv; }
+    let i = hn++; while (i > 0) { const p = (i - 1) >> 1; if (hk[p] <= k) break; hk[i] = hk[p]; hv[i] = hv[p]; i = p; } hk[i] = k; hv[i] = v;
+  };
+  const pop = () => {
+    const k0 = hk[0], v0 = hv[0], k = hk[--hn], v = hv[hn]; let i = 0;
+    for (;;) { let c = 2 * i + 1; if (c >= hn) break; if (c + 1 < hn && hk[c + 1] < hk[c]) c++; if (hk[c] >= k) break; hk[i] = hk[c]; hv[i] = hv[c]; i = c; }
+    hk[i] = k; hv[i] = v; return [k0, v0];
+  };
+  for (let i = 0; i < seed.length; i++) if (seed[i]) { D[i] = 0; push(0, i); }
+  while (hn > 0) {
+    const [dk, u] = pop(); if (dk > D[u]) continue;
+    const ux = u % NX, uy = (u / NX) | 0;
+    for (let k = 0; k < 16; k++) {
+      const c = cost[uy * 16 + k]; if (c === Infinity) continue;
+      const vy = uy + OFF[k][1], vx = (ux + OFF[k][0] + NX) % NX, v = vy * NX + vx, nd = dk + c;
+      if (nd < D[v]) { D[v] = nd; push(nd, v); }
+    }
+  }
+  return D;
+}
+function sampleDist(D, lat, lon) {   // bilinear, wraps in longitude
+  let fx = (lon + 180) / CFG.grid.step - 0.5, fy = (90 - lat) / CFG.grid.step - 0.5;
+  fy = clamp(fy, 0, NY - 1); const x0 = Math.floor(fx), y0 = Math.min(NY - 2, Math.floor(fy)), tx = fx - x0, ty = fy - y0;
+  const xa = ((x0 % NX) + NX) % NX, xb = (xa + 1) % NX;
+  return lerp(lerp(D[y0 * NX + xa], D[y0 * NX + xb], tx), lerp(D[(y0 + 1) * NX + xa], D[(y0 + 1) * NX + xb], tx), ty);
+}
+function cumulative(D, mask, want) {   // sorted distances and running area for the cells where mask === want
+  const idx = []; for (let i = 0; i < mask.length; i++) if ((mask[i] === 1) === want && isFinite(D[i])) idx.push(i);
+  idx.sort((a, b) => D[a] - D[b]);
+  const d = new Float32Array(idx.length), a = new Float64Array(idx.length); let s = 0;
+  for (let k = 0; k < idx.length; k++) { s += cellArea((idx[k] / NX) | 0); d[k] = D[idx[k]]; a[k] = s; }
+  return { d, a, total: s, idx };
+}
+const coveredAt = (cu, dist) => { let lo = 0, hi = cu.d.length; while (lo < hi) { const m = (lo + hi) >> 1; if (cu.d[m] <= dist) lo = m + 1; else hi = m; } return lo ? cu.a[lo - 1] : 0; };
+const distFor = (cu, area) => { let lo = 0, hi = cu.a.length - 1; while (lo < hi) { const m = (lo + hi) >> 1; if (cu.a[m] >= area) hi = m; else lo = m + 1; } return cu.d[lo]; };
+
+// ---------------------------------------------------------------- land texture (stylised relief: biome by place, noise for texture)
+const vnoise = (x, y) => { const xi = Math.floor(x), yi = Math.floor(y), fx = smooth(x - xi), fy = smooth(y - yi), h = (a, b) => hash(Math.imul(a, 73856093) ^ Math.imul(b, 19349663));
+  return lerp(lerp(h(xi, yi), h(xi + 1, yi), fx), lerp(h(xi, yi + 1), h(xi + 1, yi + 1), fx), fy); };
+const fbm = (x, y) => vnoise(x, y) * 0.5 + vnoise(x * 2.1, y * 2.1) * 0.27 + vnoise(x * 4.3, y * 4.3) * 0.15 + vnoise(x * 8.7, y * 8.7) * 0.08;
+const box = (v, a, b, e = 4) => smooth((v - a) / e) * smooth((b - v) / e);
+function biome(lat, lon, n) {
+  const al = Math.abs(lat);
+  const sand = Math.max(box(lat, 14, 33, 5) * box(lon, -17, 62, 8), box(lat, 36, 47, 3) * box(lon, 82, 112, 8) * 0.8, box(lat, -32, -18, 4) * box(lon, 118, 146, 6), box(lat, -30, -18, 3) * box(lon, 12, 26, 5), box(lat, 29, 38, 3) * box(lon, -118, -104, 5) * 0.8);
+  const tundra = smooth((al - 58) / 6), ice = smooth((al - 66) / 3) + (lat > 60 && lon > -74 && lon < -12 ? 1 : 0);
+  const trop = box(al, 0, 12, 6) + box(al, 12, 24, 5) * 0.4;
+  const lush = [58, 122, 52], dry = [138, 132, 70], sandC = [207, 178, 122], tund = [122, 128, 104], jungle = [38, 92, 48], iceC = [238, 244, 248];
+  const mixc = (a, b, k) => a.map((v, i) => lerp(v, b[i], clamp(k)));
+  let c = mixc(lush, dry, 0.35 + 0.5 * n * (al > 40 ? 0.3 : 1));
+  c = mixc(c, jungle, trop * 0.7); c = mixc(c, sandC, sand); c = mixc(c, tund, tundra * 0.9); c = mixc(c, iceC, clamp(ice));
+  const shade = 0.82 + 0.36 * n; return c.map(v => clamp(v * shade, 0, 255));
+}
+function buildTexture() {
+  const mask = rasterMask(FEATS, TX, TY), col = new Uint8ClampedArray(TX * TY * 3);
+  const rus = rasterMask(FEATS.filter(f => f.properties.name === RUN.topoName), TX, TY);
+  paintCell(mask, TX, TY, RUN.lastLand.lat, RUN.lastLand.lon, 2);
+  for (let j = 0; j < TY; j++) { const lat = 90 - (j + 0.5) * CFG.grid.texStep;
+    for (let i = 0; i < TX; i++) { const lon = -180 + (i + 0.5) * CFG.grid.texStep, n = fbm(lon * 0.9, lat * 0.9), c = biome(lat, lon, n), o = (j * TX + i) * 3; col[o] = c[0]; col[o + 1] = c[1]; col[o + 2] = c[2]; } }
+  return { mask, col, rus };
+}
+
+// ---------------------------------------------------------------- geoInit: rasters, distance field, curves, the plan
+window.geoInit = async function (runKey) {
+  RUN = RUNS[runKey];
+  WORLD = await (await fetch('/world.json')).json();
+  FEATS = topojson.feature(WORLD, WORLD.objects.countries).features;
+  MESH = topojson.mesh(WORLD, WORLD.objects.countries);
+  const byName = n => { const f = FEATS.filter(x => x.properties.name === n); if (!f.length) throw new Error('no feature ' + n); return f; };
+  const land = rasterMask(FEATS, NX, NY); paintCell(land, NX, NY, RUN.lastLand.lat, RUN.lastLand.lon, 0);
+  const home = rasterMask(byName(RUN.topoName), NX, NY);
+  const D = distanceField(home);
+  const landCu = cumulative(D, land, true), seaCu = cumulative(D, land, false);
+  let A0 = 0; for (let i = 0; i < home.length; i++) if (home[i]) A0 += cellArea((i / NX) | 0);
+  const surface = landCu.total + seaCu.total;
+  const tex = buildTexture();
+  G = { D, land, home, landCu, seaCu, A0, surface, tex };
+  // farthest land and ocean cell
+  const fl = landCu.idx[landCu.idx.length - 1], fo = seaCu.idx[seaCu.idx.length - 1];
+  const farLand = { lat: cellLat((fl / NX) | 0), lon: cellLon(fl % NX), d: D[fl] }, farSea = { lat: cellLat((fo / NX) | 0), lon: cellLon(fo % NX), d: D[fo] };
+  const ll = RUN.lastLand, llD = sampleDist(D, ll.lat, ll.lon), ldrop = RUN.lastDrop;
+  const beats = RUN.beats.map(b => {
+    let d;
+    if (b.type === 'city') d = sampleDist(D, b.lat, b.lon);
+    else { const ce = d3.geoCentroid(byName(b.topo)[0]); b.lon = ce[0]; b.lat = ce[1]; const m = rasterMask(byName(b.topo), NX, NY); d = 0; for (let i = 0; i < m.length; i++) if (m[i] && isFinite(D[i]) && D[i] > d) d = D[i]; }
+    return { ...b, d, mult: coveredAt(landCu, d) / A0 };
+  }).sort((a, b) => a.d - b.d);
+  const ms = {}; CFG.ms.milestones.forEach(m => { ms[m] = distFor(landCu, m * A0); });
+  const dCorner = distFor(landCu, landCu.total * RUN.cornerFrac), dLand = landCu.d[landCu.d.length - 1];
+  // what is still uncovered when "only a corner is left": is it Antarctic?
+  let leftTotal = 0, leftSouth = 0; for (const i of landCu.idx) if (D[i] > dCorner) { const a = cellArea((i / NX) | 0); leftTotal += a; if (cellLat((i / NX) | 0) < -60) leftSouth += a; }
+  const dOMax = seaCu.d[seaCu.d.length - 1];
+  G.plan = {
+    A0, landTotal: landCu.total, seaTotal: seaCu.total, surface, homeExact: d3.geoArea(byName(RUN.topoName)[0]) * KM * KM,
+    beats, ms, dCorner, dLand, dOMax, cornerLeftSouthShare: leftTotal ? leftSouth / leftTotal : 1,
+    farLand, farSea, lastLand: { ...ll, d: llD, mult: coveredAt(landCu, llD) / A0, farLandMatches: Math.hypot(farLand.lat - ll.lat, (farLand.lon - ll.lon) * Math.cos(ll.lat * RAD)) < 3 },
+    lastDrop: { ...ldrop, d: sampleDist(D, ldrop.lat, ldrop.lon) },
+    surfaceMult: surface / A0, landMult: landCu.total / A0,
+    planets: CFG.planets.map(p => ({ key: p.key, area: p.area })),
+  };
+  return G.plan;
+};
+
+// ---------------------------------------------------------------- timeline and per-time state
+let TL, OG = null, FLAGS = {}, CAMS, LANDANCH, SEAANCH, PHASE;
+const loadImg = src => new Promise(res => { const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); i.src = src; });
+function mono(anchors) {   // monotone cubic through (t, v) anchors: smooth, never overshoots
+  const n = anchors.length, x = anchors.map(a => a.t), y = anchors.map(a => a.d), m = new Array(n).fill(0), dl = [];
+  for (let i = 0; i < n - 1; i++) dl.push((y[i + 1] - y[i]) / Math.max(1e-6, x[i + 1] - x[i]));
+  for (let i = 1; i < n - 1; i++) m[i] = dl[i - 1] * dl[i] <= 0 ? 0 : (dl[i - 1] + dl[i]) / 2;
+  m[0] = dl[0] || 0; m[n - 1] = dl[n - 2] || 0;
+  for (let i = 0; i < n - 1; i++) { if (dl[i] === 0) { m[i] = m[i + 1] = 0; continue; } const a = m[i] / dl[i], b = m[i + 1] / dl[i], s = a * a + b * b; if (s > 9) { const k = 3 / Math.sqrt(s); m[i] = k * a * dl[i]; m[i + 1] = k * b * dl[i]; } }
+  return t => {
+    if (t <= x[0]) return y[0]; if (t >= x[n - 1]) return y[n - 1];
+    let i = 0; while (t > x[i + 1]) i++;
+    const h = x[i + 1] - x[i], s = (t - x[i]) / h, s2 = s * s, s3 = s2 * s;
+    return (2 * s3 - 3 * s2 + 1) * y[i] + (s3 - 2 * s2 + s) * h * m[i] + (-2 * s3 + 3 * s2) * y[i + 1] + (s3 - s2) * h * m[i + 1];
+  };
+}
+const at = k => TL.at[k];
+window.setTimeline = async function (tl, flagIsos) {
+  TL = tl;
+  for (const iso of flagIsos) FLAGS[iso] = await loadImg(`/flags/${iso}.png`);
+  OG = await loadImg(CFG.endCard.og);   // the Countrees card shown on the outro (null if missing: the outro then drops it)
+  const lay = LAY, P = G.plan;
+  // frontier distance over time (land), then ocean distance
+  const A = [{ t: at('go').t0 + 0.1, d: 0 }];
+  TL.caps.forEach(c => A.push({ t: c.t, d: c.d }));
+  A.push({ t: at('antarctica').t0 + 0.5, d: P.dCorner }, { t: at('lastname').t0 + 0.1, d: P.dLand });
+  LANDANCH = mono(A.filter((a, i) => i === 0 || a.t > A[i - 1].t + 0.01 && a.d >= A[i - 1].d));
+  SEAANCH = mono([{ t: at('oceans').t0, d: 0 }, { t: at('lastdrop').t0 + 0.4, d: P.dOMax * 0.985 }, { t: at('whole').t0 + 0.3, d: P.dOMax }]);
+  // camera keyframes
+  const gc = (lat1, lon1, lat2, lon2) => Math.acos(clamp(Math.sin(lat1 * RAD) * Math.sin(lat2 * RAD) + Math.cos(lat1 * RAD) * Math.cos(lat2 * RAD) * Math.cos((lon2 - lon1) * RAD)));
+  const toward = (p, q, f) => { const a = [Math.cos(p.lat * RAD) * Math.cos(p.lon * RAD), Math.cos(p.lat * RAD) * Math.sin(p.lon * RAD), Math.sin(p.lat * RAD)], b = [Math.cos(q.lat * RAD) * Math.cos(q.lon * RAD), Math.cos(q.lat * RAD) * Math.sin(q.lon * RAD), Math.sin(q.lat * RAD)];
+    const v = a.map((x, i) => lerp(x, b[i], f)), n = Math.hypot(...v); return { lat: Math.asin(v[2] / n) / RAD, lon: Math.atan2(v[1], v[0]) / RAD }; };
+  const F = RUN.focus, ll = RUN.lastLand, ld = P.farSea;
+  const HK = RUN.hookCam || F;
+  CAMS = [{ t: 0, lon: HK.lon, lat: HK.lat, R: CFG.lay.hookR, cy: 1010 }, { t: at('rule').t0, lon: HK.lon, lat: HK.lat, R: CFG.lay.hookR, cy: 1010 }, { t: at('go').t0, lon: F.lon, lat: F.lat - 4, R: 2000, cy: 900 }];
+  TL.caps.forEach(c => {
+    if (c.type === 'milestone') return;
+    const pt = c.lat != null ? { lat: c.lat, lon: c.lon } : F, f = toward(pt, F, 0.28), th = gc(pt.lat, pt.lon, f.lat, f.lon);
+    CAMS.push({ t: c.t, lon: f.lon, lat: f.lat, R: clamp(330 / Math.max(0.12, Math.sin(th)), 850, 2400), cy: 900 });
+  });
+  const anta = toward({ lat: -80, lon: ll.lon }, { lat: ll.lat, lon: ll.lon }, 0.3);
+  CAMS.push({ t: at('antarctica').t0, lon: anta.lon, lat: anta.lat - 5, R: 1500, cy: 900 }, { t: at('lastq').t0 + 0.3, lon: ll.lon, lat: ll.lat, R: 1700, cy: 900 },
+    { t: at('lastname').t0, lon: ll.lon, lat: ll.lat, R: 3600, cy: 900 }, { t: at('allland').t0, lon: 20, lat: 12, R: 520, cy: 880, cut: true, spin: 7 });
+  const oc = toward(F, ld, 0.5);
+  CAMS.push({ t: at('oceans').t0, lon: oc.lon + 40, lat: oc.lat, R: 1000, cy: 900, cut: true }, { t: at('lastdrop').t0, lon: ld.lon, lat: ld.lat, R: 1500, cy: 900 }, { t: at('whole').t0, lon: ld.lon, lat: ld.lat, R: 3000, cy: 900 });
+  CAMS.sort((a, b) => a.t - b.t);
+  // 'pile' is the finale phase: the pile of leftover copies, or, when the goal is reached part-way across the last planet, the x100 reached finish
+  PHASE = { go: at('go').t0, allland: at('allland').t0, oceans: at('oceans').t0, whole: at('whole').t0, leave: at('leave').t0, pile: at(TL.ending.reached ? 'reached' : 'pile').t0, cta: at('cta').t0 };
+};
+function camAt(t) {
+  let k = 0; while (k < CAMS.length - 1 && t >= CAMS[k + 1].t) k++;
+  const a = CAMS[k], b = CAMS[k + 1];
+  let c;
+  if (!b || b.cut) c = { ...a }; else {
+    const s = eIO((t - a.t) / Math.max(0.05, b.t - a.t));
+    let dl = b.lon - a.lon; dl = ((dl + 540) % 360) - 180;
+    c = { lon: a.lon + dl * s, lat: lerp(a.lat, b.lat, s), R: Math.exp(lerp(Math.log(a.R), Math.log(b.R), s)), cy: lerp(a.cy, b.cy, s) };
+  }
+  if (a.spin) c.lon += a.spin * (t - a.t);
+  c.cx = LAY.cx; return c;
+}
+function multAt(t) {
+  const P = G.plan, A0 = P.A0;
+  if (t < PHASE.oceans) return coveredAt(G.landCu, LANDANCH(t)) / A0;
+  if (t < PHASE.whole + 0.3) return (P.landTotal + coveredAt(G.seaCu, SEAANCH(t))) / A0;
+  let area = P.surface; CFG.planets.forEach(p => { const a = at(p.key); if (t < a.t0) return;
+    if (TL.ending.reached && p.key === TL.ending.planet) area += (CFG.GOAL * A0 - area) * smooth((t - a.t0) / (at('reached').t0 + 0.3 - a.t0)); else area += p.area * smooth((t - a.t0) / 0.6); });
+  return area / A0;
+}
+
+// ---------------------------------------------------------------- the globe: per-pixel pass at reduced resolution, then vector borders on top
+let GC = null, GCx = null, GImg = null;
+function paintGlobe(cam, dL, dO, flagK, allRed) {
+  const k = CFG.scale, sw = Math.round(W * k), sh = Math.round(H * k);
+  if (!GC) { GC = document.createElement('canvas'); GC.width = sw; GC.height = sh; GCx = GC.getContext('2d'); GImg = GCx.createImageData(sw, sh); }
+  const data = new Uint32Array(GImg.data.buffer), { D, tex } = G, R = cam.R * k, cx = cam.cx * k, cy = cam.cy * k;
+  const sp = Math.sin(cam.lat * RAD), cp = Math.cos(cam.lat * RAD), l0 = cam.lon * RAD;
+  const kmPx = KM / cam.R, edgeKm = CFG.glow.edgePx * kmPx, rimKm = CFG.glow.rimPx * kmPx;
+  const oc = hexRgb(CFG.ocean), red = CFG.red, hot = CFG.rimHot;
+  const stripes = RUN.flagStripes.map(hexRgb), FL = RUN.flagLat || [41, 82], FLD = RUN.flagDraw === 'us' ? usFlagData() : null, FLO = RUN.flagLon || [-180, 180];
+  const col = tex.col, mk = tex.mask, ru = tex.rus, inv = 1 / CFG.grid.texStep;
+  const sampleTex = (arr, ch, nch, fx, fy) => { const x0 = Math.floor(fx), y0 = Math.floor(fy), tx = fx - x0, ty = fy - y0, xa = ((x0 % TX) + TX) % TX, xb = (xa + 1) % TX, ya = clamp(y0, 0, TY - 1), yb = clamp(y0 + 1, 0, TY - 1);
+    return lerp(lerp(arr[(ya * TX + xa) * nch + ch], arr[(ya * TX + xb) * nch + ch], tx), lerp(arr[(yb * TX + xa) * nch + ch], arr[(yb * TX + xb) * nch + ch], tx), ty); };
+  for (let y = 0; y < sh; y++) {
+    const py = -(y + 0.5 - cy) / R;
+    for (let x = 0; x < sw; x++) {
+      const px = (x + 0.5 - cx) / R, rho2 = px * px + py * py, o = y * sw + x;
+      if (rho2 >= 1) { data[o] = 0; continue; }
+      const rho = Math.sqrt(rho2), c = Math.asin(rho), sc = Math.sin(c), cc = Math.cos(c);
+      let lat, lon;
+      if (rho < 1e-9) { lat = cam.lat * RAD; lon = l0; } else { lat = Math.asin(cc * sp + py * sc * cp / rho); lon = l0 + Math.atan2(px * sc, rho * cp * cc - py * sp * sc); }
+      const latD = lat / RAD; let lonD = lon / RAD; lonD = ((lonD + 540) % 360) - 180;
+      const fx = (lonD + 180) * inv - 0.5, fy = (90 - latD) * inv - 0.5;
+      const lm = smooth((sampleTex(mk, 0, 1, fx, fy) - 0.35) / 0.3);
+      let r, g, b;
+      if (lm > 0) { const lr = sampleTex(col, 0, 3, fx, fy), lg = sampleTex(col, 1, 3, fx, fy), lb = sampleTex(col, 2, 3, fx, fy); r = lerp(oc[0], lr, lm); g = lerp(oc[1], lg, lm); b = lerp(oc[2], lb, lm); } else { r = oc[0]; g = oc[1]; b = oc[2]; }
+      if (flagK > 0) { const rm = sampleTex(ru, 0, 1, fx, fy); if (rm > 0.01) { const u = (latD - FL[0]) / (FL[1] - FL[0]), a = rm * flagK * 0.93; let s;
+          if (FLD) { const vx = clamp((lonD - FLO[0]) / (FLO[1] - FLO[0])), vy = clamp(1 - u), q = (Math.floor(vy * 199) * 380 + Math.floor(vx * 379)) * 4; s = [FLD.data[q], FLD.data[q + 1], FLD.data[q + 2]]; }
+          else s = u > 0.66 ? stripes[0] : u > 0.33 ? stripes[1] : stripes[2]; r = lerp(r, s[0], a); g = lerp(g, s[1], a); b = lerp(b, s[2], a); } }
+      const dist = sampleDist(D, latD, lonD);
+      let cover = 0, rim = 0;
+      if (allRed) { cover = 1; rim = 0; } else {
+        const sL = dL - dist, sO = dO - dist;
+        const cL = lm * smooth(sL / edgeKm + 0.5), cO = (1 - lm) * smooth(sO / edgeKm + 0.5);
+        cover = Math.max(cL, cO);
+        if (cL >= cO && cL > 0) rim = Math.exp(-Math.max(0, sL) / rimKm) * cL; else if (cO > 0) rim = Math.exp(-Math.max(0, sO) / rimKm) * cO;
+      }
+      if (cover > 0) { const a = 0.82 * cover; r = lerp(r, red[0], a); g = lerp(g, red[1], a); b = lerp(b, red[2], a); const h = rim * 0.62; r = lerp(r, hot[0], h); g = lerp(g, hot[1], h); b = lerp(b, hot[2], h); }
+      const limb = 0.8 + 0.2 * Math.sqrt(1 - rho2); r *= limb; g *= limb; b *= limb;
+      data[o] = 0xff000000 | (b & 255) << 16 | (g & 255) << 8 | (r & 255);
+    }
+  }
+  GCx.putImageData(GImg, 0, 0);
+  ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'; ctx.drawImage(GC, 0, 0, W, H);
+  const proj = d3.geoOrthographic().rotate([-cam.lon, -cam.lat]).translate([cam.cx, cam.cy]).scale(cam.R).clipAngle(90).precision(0.4);
+  ctx.save(); ctx.strokeStyle = 'rgba(255,255,255,0.72)'; ctx.lineWidth = cam.R > 900 ? 1.6 : 1; ctx.lineJoin = 'round'; ctx.beginPath(); d3.geoPath(proj, ctx)(MESH); ctx.stroke(); ctx.restore();
+  return proj;
+}
+
+// ---------------------------------------------------------------- drawing helpers
+function skyBg() { const g = ctx.createLinearGradient(0, 0, 0, H); CFG.sky.forEach((c, i) => g.addColorStop(i / (CFG.sky.length - 1), c)); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); }
+function limbGlow(cam) { if (cam.R > 900) return; ctx.save(); const g = ctx.createRadialGradient(cam.cx, cam.cy, 0, cam.cx, cam.cy, cam.R * 1.07); g.addColorStop(0, 'rgba(160,220,255,0)'); g.addColorStop(0.9, 'rgba(160,220,255,0)'); g.addColorStop(0.95, 'rgba(160,220,255,0.5)'); g.addColorStop(1, 'rgba(160,220,255,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(cam.cx, cam.cy, cam.R * 1.07, 0, 7); ctx.fill(); ctx.restore(); }
+function outlined(str, x, y, size, { fill = '#fff', stroke = NAVY, sw = 0.16, align = 'center', alpha = 1, scale = 1, font = SANS, emoji = '' } = {}) {
+  ctx.save(); ctx.globalAlpha *= alpha; ctx.translate(x, y); ctx.scale(scale, scale); ctx.font = `900 ${size}px ${font}`; ctx.textAlign = align; ctx.textBaseline = 'alphabetic'; ctx.lineJoin = 'round';
+  const w = ctx.measureText(str).width; ctx.shadowColor = 'rgba(5,15,50,0.5)'; ctx.shadowBlur = size * 0.12; ctx.shadowOffsetY = size * 0.07;
+  ctx.strokeStyle = stroke; ctx.lineWidth = size * sw; ctx.strokeText(str, 0, 0); ctx.shadowColor = 'transparent'; ctx.fillStyle = fill; ctx.fillText(str, 0, 0);
+  if (emoji) { ctx.font = `${size * 0.9}px 'Segoe UI Emoji'`; ctx.textAlign = 'left'; ctx.fillText(emoji, (align === 'center' ? w / 2 : w) + size * 0.18, -size * 0.05); }
+  ctx.restore();
+}
+function fitSize(str, size, maxW) { ctx.save(); ctx.font = `900 ${size}px ${SANS}`; const w = ctx.measureText(str).width; ctx.restore(); return w > maxW ? Math.floor(size * maxW / w) : size; }
+function pill(str, x, y, { size = 38, fill = NAVY, color = '#fff', pad = 22, rot = 0, alpha = 1, scale = 1, border = null, emoji = '', align = 'center' } = {}) {
+  ctx.save(); ctx.globalAlpha *= alpha; ctx.translate(x, y); ctx.rotate(rot * RAD); ctx.scale(scale, scale); ctx.font = `900 ${size}px ${SANS}`;
+  const em = emoji ? size * 1.15 : 0, w = ctx.measureText(str).width + pad * 2 + em, h = size * 1.5;
+  const x0 = align === 'center' ? -w / 2 : 0;
+  ctx.fillStyle = fill; ctx.beginPath(); ctx.roundRect(x0, -h / 2, w, h, h * 0.28); ctx.fill(); if (border) { ctx.strokeStyle = border; ctx.lineWidth = 4; ctx.stroke(); }
+  ctx.fillStyle = color; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; const tw = ctx.measureText(str).width; ctx.fillText(str, x0 + pad, 3);
+  if (emoji) { ctx.font = `${size * 0.95}px 'Segoe UI Emoji'`; ctx.fillText(emoji, x0 + pad + tw + size * 0.2, 3); }
+  ctx.restore(); return w;
+}
+function sticker(str, x, y, rot, scale, alpha, { size = 56, fill = '#d4141c', color = '#fff' } = {}) { ctx.save(); ctx.shadowColor = 'rgba(0,0,0,0.35)'; ctx.shadowBlur = 16; pill(str, x, y, { size, fill, color, rot, scale, alpha, border: '#fff' }); ctx.restore(); }
+function flagImg(iso, x, y, w, alpha = 1) { const im = FLAGS[iso]; if (!im) return; const h = w * 0.64; ctx.save(); ctx.globalAlpha *= alpha; ctx.shadowColor = 'rgba(0,0,0,0.4)'; ctx.shadowBlur = 10; ctx.beginPath(); ctx.roundRect(x - w / 2, y - h / 2, w, h, 6); ctx.clip(); ctx.drawImage(im, x - w / 2, y - h / 2, w, h); ctx.restore(); }
+// The United States flag, drawn to the official proportions: 13 stripes, a canton 0.4 wide and 7 stripes tall, 50 stars in 9 staggered rows.
+let USF = null, USD = null;
+function usFlag() {
+  if (USF) return USF; const w = 760, h = 400, c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'), sh = h / 13;
+  for (let i = 0; i < 13; i++) { g.fillStyle = i % 2 ? '#ffffff' : '#b22234'; g.fillRect(0, i * sh, w, sh + 1); }
+  const cw = w * 0.4, ch = sh * 7; g.fillStyle = '#3c3b6e'; g.fillRect(0, 0, cw, ch); g.fillStyle = '#ffffff';
+  const star = (x, y, r) => { g.beginPath(); for (let k = 0; k < 10; k++) { const a = -Math.PI / 2 + k * Math.PI / 5, rr = k % 2 ? r * 0.382 : r; g.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); } g.closePath(); g.fill(); };
+  for (let row = 0; row < 9; row++) { const n = row % 2 ? 5 : 6; for (let k = 0; k < n; k++) star(cw / 12 * (row % 2 ? 2 + 2 * k : 1 + 2 * k), ch / 10 * (row + 1), sh * 0.4); }
+  return (USF = c);
+}
+function usFlagData() { if (USD) return USD; const c = document.createElement('canvas'); c.width = 380; c.height = 200; const g = c.getContext('2d'); g.drawImage(usFlag(), 0, 0, 380, 200); return (USD = g.getImageData(0, 0, 380, 200)); }
+function stripeFill(x, y, w, h) { if (RUN.flagDraw === 'us') { ctx.drawImage(usFlag(), x, y, w, h); return; } const s = RUN.flagStripes; s.forEach((c, i) => { ctx.fillStyle = c; ctx.fillRect(x, y + h * i / 3, w, h / 3 + 1); }); }
+
+function flagSphere(cx, cy, r, tint, alpha = 1, contin = null) {
+  ctx.save(); ctx.globalAlpha *= alpha; ctx.beginPath(); ctx.arc(cx, cy, r, 0, 7); ctx.clip();
+  stripeFill(cx - r, cy - r, 2 * r, 2 * r);
+  if (tint) { ctx.globalAlpha *= 0.3; ctx.fillStyle = tint; ctx.fillRect(cx - r, cy - r, 2 * r, 2 * r); ctx.globalAlpha /= 0.3; }
+  if (contin) { ctx.globalAlpha *= 0.28; ctx.drawImage(contin, cx - r, cy - r, 2 * r, 2 * r); ctx.globalAlpha /= 0.28; }
+  const sh = ctx.createRadialGradient(cx - r * 0.4, cy - r * 0.45, r * 0.1, cx, cy, r * 1.05); sh.addColorStop(0, 'rgba(255,255,255,0.35)'); sh.addColorStop(0.55, 'rgba(255,255,255,0)'); sh.addColorStop(1, 'rgba(0,10,40,0.45)');
+  ctx.fillStyle = sh; ctx.fillRect(cx - r, cy - r, 2 * r, 2 * r); ctx.restore();
+  ctx.save(); ctx.globalAlpha *= alpha; ctx.strokeStyle = 'rgba(255,255,255,0.7)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(cx, cy, r, 0, 7); ctx.stroke(); ctx.restore();
+}
+let CONT = null;   // faint continent silhouettes for the flag-painted Earth
+function continents() {
+  if (CONT) return CONT; const c = document.createElement('canvas'); c.width = c.height = 512; const g = c.getContext('2d'); const p = d3.geoOrthographic().rotate([-20, -10]).translate([256, 256]).scale(256).clipAngle(90);
+  g.fillStyle = '#0a2a6a'; g.beginPath(); d3.geoPath(p, g)(topojson.merge(WORLD, WORLD.objects.countries.geometries)); g.fill(); return (CONT = c);
+}
+
+// russia-shaped silhouette for the "28 Russias" pile
+let SIL = null;
+function silhouette() {
+  if (SIL) return SIL; const f = FEATS.filter(x => x.properties.name === RUN.topoName);
+  const proj = d3.geoConicEqualArea().parallels([50, 70]).rotate([-100, 0]).center([0, 62]).fitSize([300, 190], { type: 'FeatureCollection', features: f });
+  const c = document.createElement('canvas'); c.width = 300; c.height = 190; const g = c.getContext('2d'); const path = d3.geoPath(proj, g);
+  g.save(); g.beginPath(); path(f[0]); g.clip(); if (RUN.flagDraw === 'us') g.drawImage(usFlag(), 0, 0, 300, 190); else RUN.flagStripes.forEach((col, i) => { g.fillStyle = col; g.fillRect(0, 190 * i / 3, 300, 190 / 3 + 1); }); g.restore();
+  g.strokeStyle = '#fff'; g.lineWidth = 3; g.beginPath(); path(f[0]); g.stroke(); return (SIL = c);
+}
+
+// ---------------------------------------------------------------- subtitles and hud
+// With a finished voiceover the captions come from its word-level transcript (TL.words: {w, t0, t1}), never from the script text, so they show what is being said.
+function phrases() {
+  if (TL._ph) return TL._ph; const out = []; let cur = null;
+  TL.words.forEach(w => { const room = cur && (cur.text + ' ' + w.w).length <= 26;
+    if (!cur || !room) { cur = { text: w.w, t0: w.t0, t1: w.t1 }; out.push(cur); } else { cur.text += ' ' + w.w; cur.t1 = w.t1; }
+    if (/[.?!]$/.test(w.w) || (/,$/.test(w.w) && cur.text.length > 12)) cur = null; });
+  for (let i = out.length - 1; i > 0; i--) { const p = out[i], q = out[i - 1];   // no one-word orphans ("bio."): fold into the phrase before when it is the same sentence and still fits
+    if (!p.text.includes(' ') && !/[.?!]$/.test(q.text) && (q.text + ' ' + p.text).length <= 34) { q.text += ' ' + p.text; q.t1 = p.t1; out.splice(i, 1); } }
+  return (TL._ph = out);
+}
+function subtitle(t) {
+  const sy = TL.words && t >= PHASE.cta ? CFG.endCard.subY : LAY.subY;
+  if (TL.words) {
+    const ph = phrases(); let i = ph.findIndex((p, k) => t >= p.t0 - 0.05 && t < (ph[k + 1] && ph[k + 1].t0 - p.t1 < 0.6 ? ph[k + 1].t0 - 0.05 : p.t1 + 0.35)); if (i < 0) return;
+    const s = ph[i].text, size = s.length > 30 ? 46 : s.length > 20 ? 54 : s.length > 12 ? 62 : 70; outlined(s, W / 2, sy, size, { fill: '#fff', stroke: '#0a1224', sw: 0.2 }); return;
+  }
+  const keys = TL.order; let ln = null; for (const k of keys) { const a = TL.at[k]; if (t >= a.t0 && t < a.t1 + 0.12) { ln = a; break; } } if (!ln || !ln.show) return;
+  const words = ln.show.split(' '), chunks = []; let cur = []; words.forEach(w => { cur.push(w); if (cur.join(' ').length > 26) { chunks.push(cur.join(' ')); cur = []; } }); if (cur.length) chunks.push(cur.join(' '));
+  if (chunks.length > 1 && chunks[chunks.length - 1].length < 6) { chunks[chunks.length - 2] += ' ' + chunks.pop(); }
+  const wts = chunks.map(c => c.length + 4), tot = wts.reduce((a, b) => a + b, 0), f = clamp((t - ln.t0) / Math.max(0.1, ln.t1 - ln.t0)); let acc = 0, idx = chunks.length - 1;
+  for (let i = 0; i < chunks.length; i++) { acc += wts[i] / tot; if (f <= acc) { idx = i; break; } }
+  const s = chunks[idx], size = s.length > 30 ? 46 : s.length > 20 ? 54 : s.length > 12 ? 62 : 70;
+  outlined(s, W / 2, LAY.subY, size, { fill: '#fff', stroke: '#0a1224', sw: 0.2 });
+}
+function counter(t, m, show) {
+  if (!show) return;
+  const txt = '×' + (m < 9.95 ? m.toFixed(1) : Math.round(m).toString());
+  outlined(txt, LAY.barX - 4, LAY.counterY, 98, { align: 'left', stroke: NAVY, sw: 0.14 });
+  outlined('GOAL ×' + CFG.GOAL, LAY.barX + LAY.barW, LAY.counterY - 6, 40, { align: 'right', fill: YELLOW, stroke: NAVY, sw: 0.2 });
+  ctx.save(); ctx.fillStyle = '#0a1a45'; ctx.beginPath(); ctx.roundRect(LAY.barX, LAY.barY, LAY.barW, LAY.barH, LAY.barH / 2); ctx.fill();
+  const f = clamp(m / CFG.GOAL), g = ctx.createLinearGradient(0, 0, 0, 1); ctx.fillStyle = '#e02a2a'; ctx.beginPath(); ctx.roundRect(LAY.barX, LAY.barY, Math.max(LAY.barH, LAY.barW * f), LAY.barH, LAY.barH / 2); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.8)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.roundRect(LAY.barX, LAY.barY, LAY.barW, LAY.barH, LAY.barH / 2); ctx.stroke(); ctx.restore();
+}
+function speedLines(t0, t, cx, cy, seed) { const dt = t - t0; if (dt < 0 || dt > 0.6) return; ctx.save(); ctx.strokeStyle = `rgba(255,255,255,${0.5 * (1 - dt / 0.6)})`; ctx.lineCap = 'round';
+  for (let i = 0; i < 46; i++) { const a = hash(seed * 97 + i) * 6.283, r0 = 260 + hash(seed * 31 + i) * 260 + dt * 500, r1 = r0 + 140 + hash(i + seed) * 260; ctx.lineWidth = 2 + hash(i * 3 + seed) * 5; ctx.beginPath(); ctx.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0); ctx.lineTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1); ctx.stroke(); } ctx.restore(); }
+function ping(t0, t, x, y) { const dt = t - t0; if (dt < 0 || dt > 0.9) return; const k = eOut(dt / 0.9); ctx.save(); ctx.strokeStyle = `rgba(255,255,255,${0.9 * (1 - k)})`; ctx.lineWidth = 7 * (1 - k) + 2; ctx.beginPath(); ctx.arc(x, y, 26 + k * 150, 0, 7); ctx.stroke(); ctx.beginPath(); ctx.arc(x, y, 14 + k * 80, 0, 7); ctx.stroke(); ctx.restore(); }
+function pin(proj, cam, lat, lon, label, iso, tCap, t, { tag = 'TAKEN' } = {}) {
+  if (d3.geoDistance([lon, lat], [cam.lon, cam.lat]) > 1.45) return; const p = proj([lon, lat]); if (!p || p[0] < -80 || p[0] > W + 80 || p[1] < -80 || p[1] > H + 80) return;
+  const k = eBack((t - tCap) / 0.3), a = clamp((t - tCap) / 0.12) * (1 - smooth((t - tCap - CFG.pin.holdSec) / 0.5)); if (t < tCap - 0.05 || a <= 0 || p[1] > CFG.pin.maxY) return;
+  ctx.save(); ctx.globalAlpha *= a; ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(p[0], p[1], 11, 0, 7); ctx.fill(); ctx.fillStyle = '#e02a2a'; ctx.beginPath(); ctx.arc(p[0], p[1], 6, 0, 7); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.85)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(p[0], p[1] - 12); ctx.lineTo(p[0], p[1] - 52); ctx.stroke(); ctx.restore();
+  if (iso) flagImg(iso, p[0], p[1] - 150 * k, 92, a);
+  pill(label.toUpperCase(), p[0], p[1] - 92 * k, { size: 32, fill: '#fff', color: NAVY, scale: k, alpha: a, pad: 18 });
+  pill('✓ ' + tag, p[0], p[1] - 52 * k - 6, { size: 22, fill: NAVY, color: '#fff', scale: k, alpha: a, pad: 12 });
+}
+
+// ---------------------------------------------------------------- the "x100 reached" finish: the goal lands part-way across the last planet
+function splitSphere(cx, cy, r, frac, tint) {   // a planet whose left share is painted with the flag
+  ctx.save(); ctx.beginPath(); ctx.arc(cx, cy, r, 0, 7); ctx.clip();
+  ctx.fillStyle = tint; ctx.fillRect(cx - r, cy - r, 2 * r, 2 * r);
+  ctx.save(); ctx.beginPath(); ctx.rect(cx - r, cy - r, 2 * r * frac, 2 * r); ctx.clip(); stripeFill(cx - r, cy - r, 2 * r, 2 * r); ctx.restore();
+  if (frac > 0.01 && frac < 0.99) { ctx.fillStyle = '#fff'; ctx.fillRect(cx - r + 2 * r * frac - 3, cy - r, 6, 2 * r); }
+  const sh = ctx.createRadialGradient(cx - r * 0.4, cy - r * 0.45, r * 0.1, cx, cy, r * 1.05); sh.addColorStop(0, 'rgba(255,255,255,0.35)'); sh.addColorStop(0.55, 'rgba(255,255,255,0)'); sh.addColorStop(1, 'rgba(0,10,40,0.45)');
+  ctx.fillStyle = sh; ctx.fillRect(cx - r, cy - r, 2 * r, 2 * r); ctx.restore();
+  ctx.save(); ctx.strokeStyle = 'rgba(255,255,255,0.8)'; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(cx, cy, r, 0, 7); ctx.stroke(); ctx.restore();
+}
+function finale(t, phase, m) {
+  const A = TL.at, E = TL.ending, cy = 790, r = 290, planet = CFG.planets.find(p => p.key === E.planet), end = phase === 'end';
+  ctx.save(); ctx.globalAlpha = end ? 0.3 : 1;
+  if (t >= A.halfway.t0 - 0.1) { const k = eBack((t - A.halfway.t0 + 0.1) / 0.4), f = E.frac * smooth((t - A.halfway.t0) / 0.9); ctx.save(); ctx.translate(W / 2, cy); ctx.scale(clamp(k, 0, 1.2), clamp(k, 0, 1.2)); ctx.translate(-W / 2, -cy); splitSphere(W / 2, cy, r, f, planet.tint); ctx.restore();
+    if (!end) pill(planet.name, W / 2, cy + r + 58, { size: 32, scale: clamp(k) }); }
+  ctx.restore();
+  if (phase === 'pile') {
+    if (t >= A.pct.t0) outlined(`${E.pct}% ${E.ADJ}`, W / 2, 330, fitSize(`${E.pct}% ${E.ADJ}`, 130, 980), { scale: inTime(t, 'pct'), fill: YELLOW });
+    else if (t >= A.halfway.t0) outlined(E.halfShow, W / 2, 330, fitSize(E.halfShow, 92, 980), { scale: inTime(t, 'halfway'), emoji: '😳' });
+    else { outlined(`×${CFG.GOAL} REACHED!`, W / 2, 330, 120, { scale: inTime(t, 'reached'), fill: YELLOW }); speedLines(A.reached.t0, t, W / 2, 700, 77); }
+    counter(t, m, true);
+  }
+}
+const inTime = (t, k, d = 0.3) => eBack((t - TL.at[k].t0) / d);
+
+// ---------------------------------------------------------------- the frame
+function frame(i) {
+  const t = i / FPS, P = G.plan, A = TL.at;
+  const phase = t < PHASE.go ? 'hook' : t < PHASE.allland ? 'land' : t < PHASE.oceans ? 'allland' : t < PHASE.whole ? 'ocean' : t < PHASE.leave ? 'whole' : t < PHASE.pile ? 'planets' : t < PHASE.cta ? 'pile' : 'end';
+  ctx.clearRect(0, 0, W, H); skyBg();
+  const cam = camAt(t), m = multAt(t);
+  const inT = (k, d = 0.3) => { const a = A[k]; return a ? eBack((t - a.t0) / d) : 0; };
+  const win = (k, pre = 0, post = 0) => { const a = A[k]; return a && t >= a.t0 - pre && t < a.t1 + post; };
+
+  if (phase === 'hook' || phase === 'land' || phase === 'allland' || phase === 'ocean') {
+    let dL = phase === 'land' ? LANDANCH(t) : P.dLand + 1, dO = phase === 'ocean' ? SEAANCH(t) : 0;
+    if (phase === 'hook' || (phase === 'land' && t < A.go.t0)) dL = -1e6;
+    const flagK = phase === 'hook' ? 1 - smooth((t - A.rule.t0) / 0.8) : 0;
+    if (phase === 'hook' && t > A.rule.t0) dL = -1e6;
+    if (phase === 'hook' && t >= A.rule.t0) { /* the frontier appears from zero at "go" */ }
+    const hookFill = phase === 'hook' && t >= A.rule.t0 ? 0 : 0;
+    const proj = paintGlobe(cam, phase === 'hook' ? (t >= A.rule.t0 ? 0.0001 : -1e6) : dL, dO, flagK, false);
+    limbGlow(cam);
+    if (phase === 'land' || phase === 'ocean') {   // pins and pings for each capture
+      TL.caps.forEach(c => { if (c.type === 'milestone') return; if (c.lat != null) { pin(proj, cam, c.lat, c.lon, c.name, c.iso, c.t, t); const p = proj([c.lon, c.lat]); if (p) ping(c.t, t, p[0], p[1]); } });
+      if (t >= A.lastname.t0 && t < A.allland.t0) { const p = proj([RUN.lastLand.lon, RUN.lastLand.lat]); if (p) { const a = inT('lastname', 0.4); ctx.save(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(p[0], p[1], 70 * a, 0, 7); ctx.stroke(); ctx.restore();
+        pill('THE LAST LAND', p[0], p[1] - 150, { size: 30, fill: '#fff', color: NAVY, scale: a }); if (t >= A.lastfact.t0) { sticker('✓ TAKEN', p[0], p[1] - 230, 0, eBack((t - A.lastfact.t0) / 0.3), 1, { size: 34 }); } } }
+      if (phase === 'ocean') { const p = proj([P.farSea.lon, P.farSea.lat]); if (p && t >= A.lastdrop.t0) { const a = inT('lastdrop', 0.4); ctx.save(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(p[0], p[1], 34 * a, 0, 7); ctx.stroke(); ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(p[0], p[1], 9, 0, 7); ctx.fill(); ctx.restore(); pill(TL.dropOk ? RUN.lastDrop.NAME : 'FARTHEST POINT', p[0], p[1] - 80, { size: 30, fill: '#fff', color: NAVY, scale: a }); if (TL.dropOk) pill(RUN.lastDrop.FACT, p[0], p[1] + 360, { size: 28, fill: NAVY, scale: a, emoji: '🌊' }); } }
+    }
+  }
+
+  // ---- hook texts
+  if (phase === 'hook') {
+    const tk = t < A.rule.t0 ? 1 : 1 - smooth((t - A.rule.t0) / 0.3), pop = eBack(t / 0.35);
+    outlined('WHAT IF', W / 2, LAY.titleY - 150, 64, { alpha: tk, scale: pop });
+    outlined(`${RUN.NAME} ×${CFG.GOAL}?`, W / 2, LAY.titleY, fitSize(`${RUN.NAME} ×${CFG.GOAL}?`, 138, 990), { alpha: tk, scale: pop });
+    // below the globe (it used to sit across the country and ran off the right edge): sized to fit with its emoji, and gone before the title leaves
+    if (win('problem')) { const s = "IT DOESN'T FIT ON EARTH", sz = fitSize(s, 70, LAY.calloutMaxW); outlined(s, W / 2 - sz * 0.5, LAY.calloutY, sz, { fill: YELLOW, stroke: NAVY, scale: inT('problem'), emoji: '🌍' }); }
+    if (win('rule') || win('go', 0, -2)) pill('EVERY BORDER → SAME DISTANCE', W / 2, LAY.chipY, { size: 40, scale: inT('rule'), alpha: win('go') ? 0 : 1 });
+  }
+  if (phase === 'land' && t < A.go.t0 + 1.2) pill('EVERY BORDER → SAME DISTANCE', W / 2, LAY.chipY, { size: 40, alpha: 1 - smooth((t - A.go.t0 - 0.6) / 0.6) });
+
+  // ---- land captures: big text, speed lines, chips, antarctica
+  if (phase === 'land') {
+    TL.caps.forEach((c, n) => {
+      const a = A[c.key]; if (!(t >= a.t0 && t < a.t1 + 0.35)) return; const k = eBack((t - a.t0) / 0.25), al = clamp((a.t1 + 0.35 - t) / 0.2);
+      if (c.type === 'milestone') { outlined('×' + c.ms, W / 2, LAY.bigY, 190, { scale: k, alpha: al }); speedLines(a.t0, t, W / 2, LAY.cy, n + 3); }
+      else if (c.type === 'city') { outlined(c.name.toUpperCase() + '!', W / 2, LAY.bigY, c.name.length > 8 ? 120 : 150, { scale: k, alpha: al }); if (n % 2 === 0) speedLines(a.t0, t, W / 2, LAY.cy, n + 11); }
+      else if (c.chipTop) { const x = W / 2 + c.chipTop.dx; flagImg(c.iso, x, 170 * k, 140, al); pill(c.name.toUpperCase(), x, 290 * k, { size: 36, fill: '#fff', color: NAVY, scale: k, alpha: al }); }
+    });
+    if (win('antarctica')) { outlined('ANTARCTICA', W / 2, LAY.bigY - 40, 150, { scale: inT('antarctica') }); pill('ONLY A CORNER LEFT', W / 2, LAY.bigY + 40, { size: 38, scale: inT('antarctica'), emoji: '👻' }); }
+    if (t >= A.lastq.t0 && t < A.lastname.t0) outlined('THE LAST LAND ON EARTH?', W / 2, 330, 74, { scale: inT('lastq') });
+    if (t >= A.lastname.t0) { outlined(RUN.lastLand.NAME, W / 2, 330, 120, { scale: inT('lastname') }); if (t >= A.lastfact.t0) sticker(RUN.lastLand.FACT, W / 2, 1020, 0, eBack((t - A.lastfact.t0) / 0.3), 1, { size: 38, fill: '#d4141c' }); }
+  }
+  if (phase === 'land' || phase === 'ocean') counter(t, m, true);
+  if (phase === 'allland') {
+    outlined('ALL THE LAND ON EARTH', W / 2, 230, 68, { scale: eBack((t - A.allland.t0) / 0.3) });
+    if (t >= A.only.t0 - 0.05) sticker('ONLY ×' + P.landMult.toFixed(1), W / 2, cam.cy + 110, -5, eBack((t - A.only.t0) / 0.35), 1, { size: 96 });
+    counter(t, m, true);
+  }
+  if (phase === 'ocean') {
+    if (t < A.lastdrop.t0) outlined('NOW THE OCEANS', W / 2, 260, 100, { scale: inT('oceans'), emoji: '🧊' });
+    else outlined('THE LAST DROP', W / 2, 260, 118, { scale: inT('lastdrop') });
+  }
+  if (phase === 'whole') {   // whole planet: red globe becomes the flag-painted sphere
+    const k = smooth((t - A.whole.t0) / 0.7), r = 360;
+    if (k < 1) { const c2 = { ...cam, R: lerp(cam.R, 380, k), cy: lerp(cam.cy, 560, k), lon: ld0(), lat: 8 }; paintGlobe(c2, 0, 0, 0, true); ctx.save(); ctx.globalAlpha = 1 - k; ctx.restore(); }
+    flagSphere(W / 2, 560, r, null, k, continents());
+    outlined('THE WHOLE PLANET', W / 2, 200, 96, { scale: inT('whole') });
+    if (t >= A.still.t0) outlined(Math.round(CFG.GOAL - P.surfaceMult) + ' TO GO', W / 2, 640, 120, { fill: YELLOW, scale: inT('still'), emoji: '😱' });
+    counter(t, m, true);
+  }
+  if (phase === 'planets' || phase === 'pile' || phase === 'end') {
+    const E = CFG.earthPlanet, ek = smooth((t - A.leave.t0) / 0.7), ex = lerp(W / 2, E.x, ek), ey = lerp(560, E.y, ek), er = lerp(360, E.r, ek);
+    const fade = phase === 'end' ? 0.3 : phase === 'pile' ? (TL.ending.reached ? 0.25 : 0.45) : 1;
+    ctx.save(); ctx.globalAlpha = fade; flagSphere(ex, ey, er, null, 1, continents());
+    CFG.planets.forEach((p, n) => { const a = A[p.key]; if (t < a.t0 - 0.05) return; const k = eBack((t - a.t0) / 0.4), r = E.r * p.rel * Math.max(0, k) * 0.9 + 1;
+      flagSphere(p.x, p.y, r, p.tint, 1); pill(p.name, p.x, p.y - r * 0.2 - (n === 3 ? 0 : 0), { size: 24, scale: clamp(k), pad: 14 }); ping(a.t0, t, p.x, p.y); });
+    ctx.restore();
+    if (win('leave', 0, 0.2) || t < A.moon.t0) outlined('SO IT LEAVES EARTH', W / 2, 1120, 84, { scale: inT('leave'), alpha: t < A.moon.t0 ? 1 : 0 });
+    if (phase === 'planets' && !TL.ending.reached && t >= A.rocky.t0 - 0.3) outlined('EVERY ROCKY PLANET', W / 2, 1120, 92, { scale: inT('rocky'), alpha: t < A.pile.t0 ? 1 : 0 });
+    counter(t, m, phase === 'planets');
+  }
+  if (TL.ending.reached && (phase === 'pile' || phase === 'end')) finale(t, phase, m);
+  else if (phase === 'pile' || phase === 'end') {
+    const s = silhouette(), cnt = Math.round(CFG.GOAL - m), base = A.pile.t0, shown = phase === 'end' ? cnt : Math.min(cnt, Math.floor((t - base) / 0.045) + 1), pl = CFG.pile;
+    ctx.save(); ctx.globalAlpha = phase === 'end' ? 0.3 : 1;
+    for (let k = 0; k < shown; k++) { const col = k % pl.cols, row = Math.floor(k / pl.cols), x = pl.x0 + col * pl.dx + (hash(k * 5) - 0.5) * 36 + (row % 2) * 40, y = pl.y0 - row * pl.dy + (hash(k * 9) - 0.5) * 26, rot = (hash(k * 13) - 0.5) * 0.5;
+      ctx.save(); ctx.translate(x, y); ctx.rotate(rot); ctx.scale(pl.scale, pl.scale); ctx.drawImage(s, -150, -95); ctx.restore(); }
+    ctx.restore();
+    if (phase === 'pile') { outlined(cnt + ' ' + RUN.plural.toUpperCase() + ' LEFT', W / 2, 330, 104, { scale: inT('pile'), fill: YELLOW }); if (t >= A.pile.t0 + 1.0) sticker('NOWHERE TO GO', W / 2, pl.y0 - 150, -3, eBack((t - A.pile.t0 - 1.0) / 0.3), 1, { size: 56, }); counter(t, m, true); }
+  }
+  if (phase === 'end') {
+    const k = eBack((t - A.cta.t0) / 0.4), e = CFG.endCard, dt = t - A.cta.t0;
+    // the run fades to deep navy, then: call to action up top, the Countrees card in the middle, the address under it
+    const bg = ctx.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, '#0b1d4d'); bg.addColorStop(1, '#14357f'); ctx.save(); ctx.globalAlpha = smooth(dt / 0.45); ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H); ctx.restore();
+    outlined('WHICH COUNTRY', W / 2, e.y1, 104, { scale: k }); outlined(`×${CFG.GOAL} NEXT?`, W / 2, e.y2, 138, { scale: k, fill: YELLOW });
+    outlined('COMMENT', W / 2, e.y3, 66, { scale: k, emoji: '👇' });
+    pill('＋ FOLLOW', W / 2, e.y4, { size: 64, fill: '#d4141c', scale: eBack((dt - 0.3) / 0.4), border: '#fff', pad: 34 });
+    if (OG) { const ow = e.ogW, oh = ow * OG.height / OG.width, ok = eBack((dt - 0.7) / 0.5), x0 = W / 2 - ow / 2, y0 = e.ogY - oh / 2;
+      ctx.save(); ctx.translate(W / 2, e.ogY); ctx.scale(clamp(ok, 0, 1.15), clamp(ok, 0, 1.15)); ctx.translate(-W / 2, -e.ogY); ctx.shadowColor = 'rgba(0,0,0,0.5)'; ctx.shadowBlur = 40; ctx.shadowOffsetY = 14;
+      ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.roundRect(x0 - 10, y0 - 10, ow + 20, oh + 20, 34); ctx.fill(); ctx.shadowColor = 'transparent';
+      ctx.beginPath(); ctx.roundRect(x0, y0, ow, oh, 26); ctx.clip(); ctx.drawImage(OG, x0, y0, ow, oh); ctx.restore(); }
+    outlined(e.url, W / 2, e.urlY, fitSize(e.url, 120, 900), { scale: eBack((dt - 1.0) / 0.4), fill: YELLOW });
+    pill('LINK IN BIO', W / 2, e.bioY, { size: 44, fill: '#fff', color: NAVY, scale: eBack((dt - 1.3) / 0.4), pad: 30 });
+  }
+  subtitle(t);
+}
+const ld0 = () => G.plan.farSea.lon;
+window.frame = frame;
+window.frameJpeg = (i, q) => { frame(i); return canvas.toDataURL('image/jpeg', q).split(',')[1]; };
+</script>
+</body></html>

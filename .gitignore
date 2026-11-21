@@ -4,4 +4,11 @@
 node_modules
 .vercel
 .claude
-output
+output/*
+!output/wildcard/
+output/wildcard/*
+!output/wildcard/globerun-animated/
+output/wildcard/globerun-animated/work/
+output/wildcard/globerun-animated/post-usa/
+output/wildcard/globerun-animated/*.mp4
+output/wildcard/globerun-animated/*.txt
