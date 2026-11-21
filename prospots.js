@@ -47,8 +47,23 @@
   // ---- the section ----
   var remaining = null, claimed = claimedBefore(), claimInFlight = false;
 
+  // the small pill on the signed-in free player's home screen. game.js says who may see it (ProSpots.eligible); this file knows the count.
+  var pill = { row: $('proPillRow'), btn: $('proPill'), text: $('proPillText'), ok: false };
+  function renderPill() {
+    if (!pill.row) return;
+    var show = pill.ok && remaining != null && remaining > 0;
+    pill.row.hidden = !show;
+    if (show) pill.text.textContent = 'Free Pro: ' + plural(remaining);
+  }
+  if (pill.btn) pill.btn.addEventListener('click', function () {
+    var smooth = !(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+    sec.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto', block: 'start' });
+  });
+  window.ProSpots = { eligible: function (ok) { pill.ok = !!ok; renderPill(); } };
+
   function render(n) {
     remaining = n;
+    renderPill();
     el.count.textContent = String(n);
     el.count.classList.toggle('low', n <= P.lowAt);
     el.fill.style.width = Math.max(0, Math.min(100, Math.round(n / P.total * 100))) + '%';

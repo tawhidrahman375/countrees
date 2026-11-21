@@ -2942,7 +2942,10 @@
 
   let USAGE = null, pendingPlan = null, signedFor = null;
   async function refreshUsage() { try { USAGE = await PB.usage(); } catch (e) { USAGE = null; } renderPlaysLine(); }
+  // the Free Pro pill (prospots.js): only a signed-in player on the free plan, and only while spots remain (prospots.js checks that part)
+  const renderProPill = () => { if (window.ProSpots) ProSpots.eligible(Auth.signedIn() && !!USAGE && !USAGE.subscriber && !isSubscriber()); };
   function renderPlaysLine() {
+    renderProPill();
     const el = $('playsLine'), u = USAGE;
     if (!u || u.subscriber || isSubscriber()) { el.hidden = true; return; }
     el.hidden = false;
