@@ -515,6 +515,7 @@
   /* ------------------------------------------------------------
      RUN MODES: variant tags, lives, pause, resume, end map
      ------------------------------------------------------------ */
+  .tag-new { font-size: var(--fs-12); font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--white); background: var(--black); border: 1px solid var(--black); border-radius: var(--r-pill); padding: 0 var(--sp-2); white-space: nowrap; }
   .tag-ranked { font-size: var(--fs-12); font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--on-accent); background: var(--accent); border: 1px solid var(--ink); border-radius: var(--r-sm); padding: 0 var(--sp-2); }
   #left { flex-wrap: wrap; row-gap: var(--sp-1); transition: border-color var(--t-fast) var(--ease); }
   #left.hit { border-color: var(--wrong); }
@@ -866,7 +867,7 @@
   .practice.compact ul.modelist li button.modechip { width: 100%; min-height: 26px; padding: 2px var(--sp-2); font-size: var(--fs-12); border-radius: var(--r-sm); }
   .practice.compact ul.modelist li button.modechip .mt { gap: var(--sp-1); }
   .practice.compact ul.modelist li button.modechip .best { display: none; }
-  .practice.compact .tag-default, .practice.compact .tag-ranked, .practice.compact .tag-flagship, .practice.compact .tag-locked { font-size: 10px; padding: 0 var(--sp-1); }
+  .practice.compact .tag-default, .practice.compact .tag-new, .practice.compact .tag-ranked, .practice.compact .tag-flagship, .practice.compact .tag-locked { font-size: 10px; padding: 0 var(--sp-1); }
   /* loading screen: the mascot is the indicator (float 2s, soft pulse 3s as the blink). Reuses the .scrim overlay */
   .scrim.loading { z-index: 60; }
   .loadbox { display: flex; flex-direction: column; align-items: center; gap: var(--sp-3); }

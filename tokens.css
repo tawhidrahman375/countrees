@@ -20,6 +20,8 @@
   --wrong: #C2362C;          /* wrong / hazard: text and icons */
   --wrong-fill: #D9453B;     /* wrong map fill, always with ink stroke */
   --dark-map: #0F1B25;
+  --black: #000000;          /* the NEW badge */
+  --white: #FFFFFF;
 
   /* Lost Signal: the colours a flag is read into. Each flag pixel goes to the nearest of these. */
   --flag-red: #CE1126; --flag-blue: #0A3D91; --flag-sky: #75AADB; --flag-green: #00843D;
