@@ -17,7 +17,10 @@
     runRounds: 1,                                 // shapes in a daily run: its Shape Match step is one shape
     attempts: 3,                                  // drops per country before it is revealed
     minArea: 6e-4,                                // steradians. Shape Guesser uses 3e-4; smaller countries are too tiny to drop on a phone
-    lat: { top: 80, bottom: -58 },                // the strip of the Mercator map that is shown
+    // the strip of the Mercator map that is shown fills the room the screen leaves above the tray: between a tight window (small screens in landscape)
+    // and the whole map up to `full` degrees. The projection is never stretched, only more or less of it is shown.
+    lat: { tightTop: 72, tightBottom: -52, full: 85 },
+    mapPad: 16,                                   // air left under the tray (px)
     maxScale: 6,                                  // clamp on the piece scale near the poles
     snap: { minFrac: 0.03, sizeFrac: 0.6 },       // snap radius = max(minFrac of map width, sizeFrac of the shape's larger side)
     tapPx: 10,                                    // a release that moved less than this is a tap, not a drop
@@ -103,9 +106,14 @@
   function layout() {
     const box = $('smMap');
     W = Math.max(280, Math.min(SM_CONFIG.maxMapPx, Math.floor(box.clientWidth || window.innerWidth)));
-    const s = W / (2 * Math.PI), top = merc(SM_CONFIG.lat.top), bot = merc(SM_CONFIG.lat.bottom);
+    const s = W / (2 * Math.PI), L = SM_CONFIG.lat, T = SM_CONFIG.tray, th = clamp(Math.round(W * T.hFrac), T.minH, T.maxH);
+    // how tall the map can be: the viewport below the map's own top edge, less the tray and a little air, so the tray stays on screen
+    const scroller = box.closest('.page'), pageTop = box.getBoundingClientRect().top + (scroller ? scroller.scrollTop : window.scrollY);
+    const room = window.innerHeight - pageTop - th - T.gap - SM_CONFIG.mapPad;
+    const tightTop = merc(L.tightTop), tightBot = merc(L.tightBottom), fullTop = merc(L.full), fullBot = merc(-L.full);
+    const t = clamp((room - s * (tightTop - tightBot)) / (s * (fullTop - fullBot) - s * (tightTop - tightBot)), 0, 1);
+    const top = tightTop + (fullTop - tightTop) * t, bot = tightBot + (fullBot - tightBot) * t;       // the window grows from tight to the whole map
     MH = Math.round(s * (top - bot));                                // height of the map itself
-    const T = SM_CONFIG.tray, th = clamp(Math.round(W * T.hFrac), T.minH, T.maxH);
     TR = { x: 0, y: MH + T.gap, w: W, h: th };                       // the tray box, under the map
     TR.cy = TR.y + (th - T.labelH) / 2;                              // piece centre: above the label
     H = TR.y + th;
@@ -453,6 +461,11 @@
     if (!world || !game || w < 1 || Math.abs(w - W) < 2) return;     // not started, hidden, or the same size
     clearTimeout(resizeTimer); resizeTimer = setTimeout(layout, 80);
   }).observe($('smMap'));
+  let lastVh = window.innerHeight;
+  window.addEventListener('resize', () => {                        // a taller or shorter screen (rotation, a phone's address bar) changes how much room the map has
+    if (!world || !game || Math.abs(window.innerHeight - lastVh) < 40 || drag) return;
+    lastVh = window.innerHeight; clearTimeout(resizeTimer); resizeTimer = setTimeout(layout, 120);
+  });
 
   function initColors() {
     if (colorsReady) return;
