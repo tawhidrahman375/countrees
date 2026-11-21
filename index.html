@@ -28,9 +28,10 @@
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700&family=Figtree:wght@400;600;700&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="tokens.css?v=b20df1c9">
 <link rel="stylesheet" href="site.css?v=da7b62fa">
-<link rel="stylesheet" href="game.css?v=55639c0a">
+<link rel="stylesheet" href="game.css?v=923dbea9">
+<link rel="stylesheet" href="shapematch.css?v=6c419f1d">
 </head>
-<body>
+<body data-sm="embedded">
 <svg class="sprite" aria-hidden="true" focusable="false">
   <symbol id="i-flame" viewBox="0 0 24 24"><path d="M12 3c1 4 5 6 5 11a5 5 0 0 1-10 0c0-2 1-3 2-4 0 2 1 3 2 3 0-4-1-6 1-10z"/></symbol>
   <symbol id="i-check" viewBox="0 0 24 24"><path d="M4 12.5l5 5L20 6.5"/></symbol>
@@ -204,6 +205,7 @@
         <div class="grouphead"><span class="eyebrow">Drag</span><span class="colhead">Personal best</span></div>
         <ul class="modelist">
           <li><button class="moderow" id="m-rank"><span class="modeglyph"><svg viewBox="0 0 32 32" aria-hidden="true"><rect class="g-land" x="4" y="4" width="24" height="7" rx="2"/><rect class="g-accent" x="4" y="13" width="24" height="7" rx="2"/><rect class="g-land" x="4" y="22" width="24" height="7" rx="2"/></svg></span><span class="mtext"><span class="mt">Population Rank</span><span class="md">Five countries. Drag them into order, most populous to least. Scored on accuracy.</span></span><span class="best none" id="best-rank"></span><span class="playcue">Play<svg class="ic" aria-hidden="true"><use href="#i-go"/></svg></span></button></li>
+          <li><button class="moderow" id="m-shapematch"><span class="modeglyph"><svg viewBox="0 0 32 32" aria-hidden="true"><path class="g-land" d="M5 6l8-3 4 5-2 7-8 1z"/><path class="g-accent" d="M17 21l5-4 7 3-1 7-8 1z"/><path class="g-ink" d="M13 12l4 6"/></svg></span><span class="mtext"><span class="mt">Shape Match <span class="tag-default" id="smTag"></span></span><span class="md" id="md-shapematch">A country silhouette. Drag it onto the map where it belongs.</span></span><span class="best none" id="best-shapematch"></span><span class="playcue">Play<svg class="ic" aria-hidden="true"><use href="#i-go"/></svg></span></button></li>
         </ul>
         <p class="keys kb-only">Fly: <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or arrows, <kbd>Shift</kbd> boosts, scroll zooms, <kbd>H</kbd> hints, <kbd>Esc</kbd> opens the menu. On a phone, touch and hold to steer.</p>
         <p class="keys touch-only">On a phone: drag on the left side to steer the plane (push further to go faster), hold Boost to sprint or double-tap it to keep it on, pinch or use + and − to zoom, drag to pan the map. Hint and Menu are on screen.</p>
@@ -314,6 +316,58 @@
     <h1 class="pagetitle" id="lsTitle"></h1>
     <div id="lsBody"></div>
   </div>
+</div>
+
+<!-- Shape Match: its own page, drawn by shapematch.js (ShapeMatchGame) -->
+<div class="page sm-root hidden" id="sm" role="dialog" aria-modal="true" aria-label="Shape Match">
+<main class="sm-wrap">
+  <header class="sm-top">
+    <button class="sm-back" id="smLeave" type="button"><svg class="sm-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>Menu</button>
+    <h1>Shape Match</h1>
+  </header>
+
+  <section class="sm-hud" aria-live="polite">
+    <div class="sm-cell">
+      <span class="sm-k">Shape</span>
+      <span class="sm-v"><b id="smRound">1</b><span class="sm-of">/<span id="smRounds">5</span></span></span>
+      <span class="sm-prog" id="smProg" aria-hidden="true"></span>
+    </div>
+    <div class="sm-cell">
+      <span class="sm-k">Tries</span>
+      <span class="sm-v"><span id="smPips" class="sm-pips"></span></span>
+    </div>
+    <div class="sm-cell sm-score">
+      <span class="sm-k">Score</span>
+      <span class="sm-v"><b id="smScore">0</b></span>
+    </div>
+  </section>
+
+  <div class="sm-map" id="smMap">
+    <canvas id="smCv" tabindex="0" aria-label="World map. Drag the silhouette to where the country belongs. Arrow keys move it, Enter drops it."></canvas>
+    <div class="sm-wash" id="smWash" aria-hidden="true"></div>   <!-- experimental direction wash, see washHint() in shapematch.js -->
+    <div class="sm-toast" id="smToast" role="alert" hidden></div>
+    <div class="sm-load" id="smLoad">Loading the chart...</div>
+  </div>
+
+  <div class="sm-dock">
+    <p class="sm-msg" id="smMsg" role="status">Drag the shape to where it sits on the map.</p>
+    <div class="sm-bar">
+      <button class="sm-btn" id="smSkip" type="button" disabled>Skip</button>
+      <button class="sm-btn sm-primary" id="smNext" type="button" hidden>Next shape<svg class="sm-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
+    </div>
+  </div>
+
+  <section class="sm-end" id="smEnd" hidden>
+    <p class="sm-eyebrow">Chart complete</p>
+    <p class="sm-total"><b id="smTotal">0</b><span>of <span id="smMax">0</span></span></p>
+    <span class="sm-meter" aria-hidden="true"><i id="smMeter"></i></span>
+    <table class="sm-rows"><thead><tr><th>Country</th><th>Tries</th><th>Points</th></tr></thead><tbody id="smRows"></tbody></table>
+    <button class="sm-btn sm-primary sm-wide" id="smAgain" type="button">Play again</button>
+    <button class="sm-btn sm-wide" id="smBack" type="button" hidden>Back to menu</button>
+  </section>
+
+  <p class="sm-note">The map is a Mercator projection, so a shape grows toward the poles and shrinks toward the equator as you drag it.</p>
+</main>
 </div>
 
 <!-- Country Knockout: setup, and the final standing -->
@@ -456,13 +510,14 @@
 <script src="data.js?v=6cdd3f0a"></script>
 <script src="lostsignal.js?v=9ec8e1e7"></script>
 <script src="knockout.js?v=a8944bfb"></script>
-<script src="site-config.js?v=01dcc56e"></script>
+<script src="site-config.js?v=e000ab73"></script>
 <script src="auth.js?v=0cb09840"></script>
 <script src="leaderboard.js?v=a5b71058"></script>
-<script src="player.js?v=e172e860"></script>
+<script src="player.js?v=596a8fd6"></script>
 <script src="site.js?v=a929e1f9"></script>
 <script src="prospots.js?v=71fcbb6d"></script>
 <script src="analytics.js?v=fdace1bd"></script>
-<script src="game.js?v=517fb103"></script>
+<script src="shapematch.js?v=2e379aa0"></script>
+<script src="game.js?v=f0647c58"></script>
 </body>
 </html>

@@ -166,7 +166,7 @@ describe('free tier', () => {
     // the free modes (two accounts, so the 5 free plays a day are not used up): Corridor Chill is one of them
     for (const [mode, variant] of [['classic', null], ['capital', null], ['flag', null], ['shape', null], ['corridor', 'corridor-chill']]) assert.equal((await startRun('u1', { mode, variant })).r.status, 200, mode + variant);
     for (const [mode, variant] of [['border', null], ['rank', null]]) assert.equal((await startRun('u2', { mode, variant })).r.status, 200, mode);
-    assert.deepEqual(ECON.gating.lockedBoards.slice().sort(), ['all-chill', 'all-ranked', 'corridor-sd', 'knockout-open', 'lostsignal-open', 'mystery']);
+    assert.deepEqual(ECON.gating.lockedBoards.slice().sort(), ['all-chill', 'all-ranked', 'corridor-sd', 'knockout-open', 'lostsignal-open', 'mystery', 'shapematch-open']);
     const keys = econ.MODES.filter(m => m !== 'all' && m !== 'corridor' && m !== 'daily').concat(econ.VARIANTS);
     assert.deepEqual(keys.filter(k => !econ.isLocked(k, false)).sort(), ['border', 'capital', 'classic', 'corridor-chill', 'flag', 'rank', 'shape']);
     assert.equal((await startRun('u1', { daily: true, mode: 'corridor' })).r.status, 200);
@@ -256,6 +256,37 @@ describe('Lost Signal: who may start one', () => {
     assert.equal(econ.runKindOk('classic', 'lostsignal-daily'), false);
     const run = await ls('u1', 'lostsignal-daily');
     const res = await post('u1', 'settle', { summary: H.summary({ runId: run.runId, ticket: run.ticket, mode: 'lostsignal', variant: 'lostsignal-daily' }) });
+    assert.equal(res.status >= 400, true);
+  });
+});
+
+describe('Shape Match: who may start one', () => {
+  const sm = (uid, variant) => startRun(uid, { mode: 'shapematch', variant });
+
+  test('free: today\'s five shapes once a day, and it does not use a play', async () => {
+    assert.equal((await sm('u1', 'shapematch-daily')).r.status, 200);
+    const again = await sm('u1', 'shapematch-daily');
+    assert.equal(again.r.status, 403); assert.equal(again.r.json.error, 'sm-daily');
+    assert.equal((await get('u1', 'me')).json.usage.used, 0);
+    tick(13 * 3600 * 1000);                                          // past UTC midnight: a new game
+    assert.equal((await sm('u1', 'shapematch-daily')).r.status, 200);
+  });
+
+  test('replays and random shapes are for subscribers, who play without a limit', async () => {
+    const r = await sm('u1', 'shapematch-open');
+    assert.equal(r.r.status, 403); assert.equal(r.r.json.error, 'locked');
+    fake._players.get('u1').subscriber = true;
+    for (let i = 0; i < 4; i++) assert.equal((await sm('u1', 'shapematch-open')).r.status, 200);
+  });
+
+  test('unknown variants are refused, and a Shape Match run is never paid', async () => {
+    assert.equal((await sm('u1', 'shapematch-weekly')).r.status, 400);
+    assert.equal((await sm('u1', null)).r.status, 400);
+    assert.equal(econ.runKindOk('shapematch', 'shapematch-daily'), true);
+    assert.equal(econ.runKindOk('classic', 'shapematch-daily'), false);
+    assert.equal(econ.countsAsPlay('shapematch-daily'), false);
+    const run = await sm('u1', 'shapematch-daily');
+    const res = await post('u1', 'settle', { summary: H.summary({ runId: run.runId, ticket: run.ticket, mode: 'shapematch', variant: 'shapematch-daily' }) });
     assert.equal(res.status >= 400, true);
   });
 });

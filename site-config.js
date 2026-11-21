@@ -32,7 +32,7 @@ var SITE_CONFIG = {
     lowAt: 3,                  // at or below this many spots left the count turns red
     pollMs: 10000,             // how often the page re-reads the count while it is visible
     web3forms: { url: 'https://api.web3forms.com/submit', accessKey: '9e1bf8a4-ea02-4f25-8a44-024fac5c5638' },
-    modes: ['Classic', 'Country Knockout', 'Lost Signal', 'All Countries', 'Capital Dash', 'Corridor', 'Flag Finder', 'Shape Guesser', 'Border Quiz', 'Population Rank']
+    modes: ['Classic', 'Country Knockout', 'Lost Signal', 'All Countries', 'Capital Dash', 'Corridor', 'Flag Finder', 'Shape Guesser', 'Border Quiz', 'Population Rank', 'Shape Match']
   },
 
   // PostHog product analytics (EU cloud). The project key is public by design: it can only add events. Nothing runs until the player presses Accept on

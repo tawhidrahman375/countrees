@@ -28,7 +28,8 @@
   const MODE_NAMES = { classic: 'Classic', all: 'All Countries', capital: 'Capital Dash', corridor: 'Corridor',
     mystery: 'Mystery Corridor', flag: 'Flag Finder', shape: 'Shape Guesser', border: 'Border Quiz', rank: 'Population Rank', daily: 'Daily run',
     knockout: 'Country Knockout', 'knockout-daily': 'Country Knockout (daily)', 'knockout-open': 'Country Knockout (all continents)',
-    lostsignal: 'Lost Signal', 'lostsignal-daily': 'Lost Signal (daily)', 'lostsignal-open': 'Lost Signal (replays)' };
+    lostsignal: 'Lost Signal', 'lostsignal-daily': 'Lost Signal (daily)', 'lostsignal-open': 'Lost Signal (replays)',
+    shapematch: 'Shape Match', 'shapematch-daily': 'Shape Match (daily)', 'shapematch-open': 'Shape Match (replays)' };
   const FLY = new Set(['classic', 'all', 'capital', 'corridor', 'mystery']);      // you pilot the plane
   const isCorr = m => m === 'corridor' || m === 'mystery';                       // green target, red neighbours
   const canSprint = m => FLY.has(m) && (!isCorr(m) || m === 'corridor');         // Shift boost: every flying mode except Mystery Corridor
@@ -1923,25 +1924,26 @@
     if (playedOnce(key)) track('mode_returned_to', { mode: key });      // PL does not count this run until it settles, so this is a mode played before
     applyMode();
     $('menu').classList.add('hidden'); $('end').classList.add('hidden');
-    if (daily && (mode === 'lostsignal' || mode === 'knockout')) return startDailyStep();     // the run opens on one of their screens
+    if (daily && (mode === 'lostsignal' || mode === 'knockout' || mode === 'shapematch')) return startDailyStep();     // the run opens on one of their screens
     setHud(true);
     startRound();
   }
 
-  // Lost Signal and Country Knockout inside the daily run: their own screens play one round, then hand the result back here.
+  // Lost Signal, Country Knockout and Shape Match inside the daily run: their own screens play one round, then hand the result back here.
   // They score nothing and spend nothing of their own (no stats, no free-daily limit): the run pays them as a normal round.
   let dailyT0 = 0;
   function dailyExtraDone(name, frac, ok) {
     const pts = Math.round(RUN_CONFIG.dailyExtra.pts * frac);
     score += pts; results.push({ name, time: (performance.now() - dailyT0) / 1000, pts, ok });
-    koReset(); lsReset();
+    koReset(); lsReset(); smReset();
     finish();
   }
   // daily run: the next round plays a different mode, score and results carry over
   function startDailyStep() {
     mode = daily.modes[daily.idx];
-    koReset(); lsReset();
+    koReset(); lsReset(); smReset();
     round = 0; completed = new Map(); missedMap = new Map(); camGoal = null; wrongFlash.clear();
+    if (mode === 'shapematch') { dailyT0 = performance.now(); document.body.classList.remove('limited'); $('help').innerHTML = ''; setHud(false); return smBegin('shapematch-daily', true); }
     if (mode === 'lostsignal' || mode === 'knockout') { dailyT0 = performance.now(); document.body.classList.remove('limited'); $('help').innerHTML = ''; setHud(false); return mode === 'knockout' ? koBegin(Econ.knockoutContinent(daily.date), 'standard', 'knockout-daily', true) : lsBegin('lostsignal-daily', 'daily', 'standard', '', true); }
     if (FLY.has(mode)) { plane.x = 1450; plane.y = 750; plane.vx = plane.vy = 0; plane.ang = 0; cam.x = plane.x; cam.y = plane.y; trail.length = 0; trailLast = null; }
     else plane.vx = plane.vy = 0;
@@ -1951,7 +1953,7 @@
   }
 
   function showMenu() {
-    koReset(); lsReset();
+    koReset(); lsReset(); smReset();
     state = 'menu'; daily = null;
     hideUIs(); endDrag();
     document.body.classList.remove('freecam', 'limited');
@@ -2234,7 +2236,7 @@
     classic: 'Fly to a country.', capital: 'Fly to the country of a capital.', corridor: 'Dodge the red neighbours.',
     mystery: 'Same corridor, but the country is hidden.', flag: 'Click the country for a flag.',
     shape: 'Name a silhouette.', border: 'Name every neighbour.', rank: 'Rank five countries by population.',
-    lostsignal: 'Find the country from its clues.', knockout: 'Pick a country and outlast the rules.' };
+    lostsignal: 'Find the country from its clues.', knockout: 'Pick a country and outlast the rules.', shapematch: 'Drag a silhouette onto the map.' };
   const dailyIsOpen = () => !$('daily').classList.contains('hidden');
   const pad2 = n => String(n).padStart(2, '0');
   const fmtDate = d => d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
@@ -2264,8 +2266,10 @@
     }
     return first;
   }
-  // today's five modes: five different ones, picked by the date
-  const dailyModesFor = date => shuffle(['classic', 'capital', 'corridor', 'mystery', 'flag', 'shape', 'border', 'rank', 'lostsignal', 'knockout'], seeded('countrees-run:' + date)).slice(0, 5);
+  // today's five modes, picked by the date: Lost Signal and Knockout are always in, three of the other eight fill the rest, then the five are ordered by the same seed
+  const DAILY_ALWAYS = ['lostsignal', 'knockout'];
+  const DAILY_FILL = ['classic', 'capital', 'corridor', 'mystery', 'flag', 'shape', 'border', 'rank', 'shapematch'];
+  const dailyModesFor = date => { const rnd = seeded('countrees-run:' + date); return shuffle([...DAILY_ALWAYS, ...shuffle(DAILY_FILL.slice(), rnd).slice(0, 3)], rnd); };
 
   // the daily streak, from the player's streak record. It stays alive until a full day is missed.
   function streakInfo() {
@@ -2966,7 +2970,7 @@
   }
   // a "Subscribers" tag on every locked mode on the home screen
   function refreshLocks() {
-    koRefreshRow(); lsRefreshRow();
+    koRefreshRow(); lsRefreshRow(); smRefreshRow();
     const sub = isSubscriber();
     for (const r of MENU_ROWS) {
       const mt = $('m-' + r.id).querySelector('.mt'); let tag = mt.querySelector('.tag-locked');
@@ -3066,15 +3070,16 @@
     paywallMode = key || null;
     track('paywall_hit', { mode: key || null });
     const u = (g && g.usage) || USAGE, name = key ? keyName(key) : '';
-    const koKey = key && key.indexOf('knockout') === 0, lsKey = key && key.indexOf('lostsignal') === 0;
-    $('pwTitle').textContent = reason === 'ko-daily' ? "Today's free Knockout is used" : reason === 'ls-daily' ? "Today's free puzzle is used" : lsKey && reason === 'locked' ? 'Replays are for subscribers' : koKey && reason === 'locked' ? 'Every continent is for subscribers' : reason === 'limit' ? "Today's free plays are used" : reason === 'locked' ? `${name} is for subscribers` : reason === 'offline' ? "You're offline" : 'Go unlimited';
-    $('pwLead').textContent = reason === 'offline' ? "Subscriber modes can't start without a connection." : (reason === 'ls-daily' || lsKey) ?
+    const koKey = key && key.indexOf('knockout') === 0, lsKey = key && key.indexOf('lostsignal') === 0, smKey = key && key.indexOf('shapematch') === 0;
+    $('pwTitle').textContent = reason === 'sm-daily' ? "Today's free Shape Match is used" : smKey && reason === 'locked' ? 'Replays are for subscribers' : reason === 'ko-daily' ? "Today's free Knockout is used" : reason === 'ls-daily' ? "Today's free puzzle is used" : lsKey && reason === 'locked' ? 'Replays are for subscribers' : koKey && reason === 'locked' ? 'Every continent is for subscribers' : reason === 'limit' ? "Today's free plays are used" : reason === 'locked' ? `${name} is for subscribers` : reason === 'offline' ? "You're offline" : 'Go unlimited';
+    $('pwLead').textContent = reason === 'offline' ? "Subscriber modes can't start without a connection." : (reason === 'sm-daily' || smKey) ?
+      'Free players get one Shape Match a day: five shapes, the same for everyone. Subscribers get unlimited replays with random shapes, and get the premium skins.' : (reason === 'ls-daily' || lsKey) ?
       'Free players get one Lost Signal puzzle a day. Subscribers get unlimited replays, harder difficulty and every region, and get the premium skins.' : (reason === 'ko-daily' || koKey) ?
       'Free players get one Country Knockout a day, on the continent of the day. Subscribers play every continent with harder rules and no daily limit, and get the premium skins.' :
       `Free accounts and guests get ${GATE.freePlaysPerDay} plays a day, and the free modes. Subscribers play every mode with no daily limit, and get the premium skins.`;
     $('pwModes').textContent = `Subscriber modes: ${GATE.lockedBoards.map(keyName).join(', ')}.`;
     const box = $('pwUsage');
-    if (u && !u.subscriber && u.limit != null && !koKey && !lsKey) {
+    if (u && !u.subscriber && u.limit != null && !koKey && !lsKey && !smKey) {
       const at = new Date(u.resetsAt).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
       box.hidden = false;
       box.innerHTML = `<div class="eyebrow">Plays today</div><div><b>${u.used} of ${u.limit}</b></div><div class="small muted">Resets at ${esc(at)} your time, which is midnight UTC. ${u.source === 'device' ? 'Guest plays are counted on this device.' : 'Counted on your account.'}</div>`;
@@ -4054,6 +4059,72 @@
   $('lsClose').onclick = () => daily ? openLeave() : showMenu();
   $('m-lostsignal').onclick = lsOpenSetup;
 
+  // ===== Shape Match =====
+  // Not scored, paid or ranked by the server: the economy (player.js) only decides who may start one. The game itself is shapematch.js
+  // (window.ShapeMatchGame), drawn into the #sm page; this block is the glue: the home row, starting, the daily run step and the events.
+  //   shapematch-daily  free: today's five shapes, the same for everyone, once per UTC day
+  //   shapematch-open   subscribers: random shapes, unlimited replays
+  const SMG = window.ShapeMatchGame;
+  let smStarting = false;
+  const smDay = () => Econ.utcDay(Date.now());
+  const smLast = () => { try { return Econ.shapematchLast.get(); } catch (e) { return null; } };
+  const smPageIsOpen = () => !$('sm').classList.contains('hidden');
+
+  function smRefreshRow() {
+    const last = smLast(), best = $('best-shapematch'), tag = $('smTag');
+    tag.hidden = isSubscriber(); tag.textContent = '1 free a day';
+    if (last && last.best != null) { best.textContent = last.best.toLocaleString(); best.classList.remove('none'); }
+    else { best.innerHTML = '<span aria-hidden="true">–</span><span class="sr">Not played yet</span>'; best.classList.add('none'); }
+  }
+
+  function smReset() {
+    if (SMG) SMG.stop();
+    smStarting = false;
+    $('sm').classList.add('hidden');
+  }
+
+  function smRequestStart() {
+    if (smStarting || !WORLD) return;
+    const sub = isSubscriber(), vk = sub ? 'shapematch-open' : 'shapematch-daily';
+    smStarting = true;
+    PB.startRun({ mode: 'shapematch', variant: vk, daily: false, runId: newRunId() })
+      .then(g => {
+        if (!g.ok) { smStarting = false; return showPaywall(g.reason, g, g.reason === 'sm-daily' ? 'shapematch-daily' : vk); }
+        smBegin(vk, false); smStarting = false; refreshUsage();
+      })
+      .catch(e => { smStarting = false; console.error(e); setMapStatus("Couldn't start Shape Match. Check your connection and try again.", true); });
+  }
+
+  // vk: the variant. inRun: this is the round of a daily run (one shape, the result goes back to the run)
+  function smBegin(vk, inRun) {
+    if (!SMG || !WORLD) { showMenu(); setMapStatus("Couldn't start Shape Match. Reload the page to try again.", true); return; }
+    const isDaily = vk === 'shapematch-daily', run = !!inRun;
+    koReset(); lsReset();
+    state = 'menu';                                              // like the Lost Signal and Knockout setup pages: a page over the map, no flying
+    $('menu').classList.add('hidden'); $('end').classList.add('hidden'); $('hud').hidden = true;
+    $('sm').classList.remove('hidden'); $('sm').scrollTop = 0;
+    SMG.begin({
+      world: WORLD,
+      seed: run ? 'shapematch:run:' + daily.date : isDaily ? 'shapematch:' + smDay() : null,     // the same shapes for everyone on a daily game
+      rounds: run ? SMG.config.runRounds : undefined,
+      runStep: run, runLast: run && daily.idx >= daily.modes.length - 1,
+      onStart: () => { if (!run) track('game_started', { mode: 'shape-match' }); },
+      onComplete: r => smComplete(r, isDaily),
+      onStepDone: (frac, ok, name) => dailyExtraDone(name, frac, ok),
+      onExit: () => run ? openLeave() : showMenu(),
+      again: isSubscriber() ? { label: 'Play again', run: smRequestStart } : { label: 'See subscriber perks', run: () => showPaywall('upgrade') },
+    });
+  }
+
+  // the end screen: the event, and the home row's best score
+  function smComplete(r, isDaily) {
+    track('game_completed', { mode: 'shape-match', score: r.score });
+    const prev = smLast();
+    Econ.shapematchLast.set({ score: r.score, best: Math.max(prev && prev.best || 0, r.score), daily: isDaily, at: Date.now() });
+    smRefreshRow();
+  }
+  $('m-shapematch').onclick = smRequestStart;
+
   mountBars();
   showMenu();
   refreshAccountUi();
@@ -4084,7 +4155,8 @@
     if (k === 'Escape' && profileIsOpen()) { closeProfile(); return; }
     if (k === 'Escape' && lbIsOpen()) { closeLB(); return; }
     if (k === 'Escape' && dailyIsOpen()) { closeDaily(); return; }
-    if (k === 'Escape' && (koPageIsOpen() || lsPageIsOpen())) { if (daily) openLeave(); else showMenu(); return; }
+    if (k === 'Escape' && (koPageIsOpen() || lsPageIsOpen() || smPageIsOpen())) { if (daily) openLeave(); else showMenu(); return; }
+    if (smPageIsOpen()) return;                                 // Shape Match has its own keys (shapematch.js): no game keys
     if (k === 'Escape' && state !== 'menu') { if (state === 'done' && !(daily && (ko || ls))) showMenu(); else openLeave(); return; }
     if (leaveIsOpen()) return;                                 // the leave dialog is up: no game keys
     if (shareIsOpen() || lbIsOpen() || dailyIsOpen() || profileIsOpen() || shopIsOpen() || paywallIsOpen()) return;  // a full-screen page is up: no game keys
@@ -4715,7 +4787,7 @@
     if (on) { keys.clear(); steer = null; stick = null; setBoostLatch(false); } else last = performance.now();
   }
   function openLeave() {
-    if (state !== 'playing' && state !== 'success') return;
+    if (state !== 'playing' && state !== 'success' && !smPageIsOpen()) return;
     if (persists()) return openPause();                          // All Countries has a real pause menu, and the run is kept
     $('leaveText').textContent = daily
       ? `You're on round ${daily.idx + 1} of ${daily.modes.length}. If you leave, this run isn't saved and your score so far is lost.`

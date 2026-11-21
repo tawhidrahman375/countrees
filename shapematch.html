@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://cdn.jsdelivr.net/npm/world-atlas@2/; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#F4EEDF">
+<meta name="robots" content="noindex">
+<title>Shape Match | Countrees</title>
+<link rel="icon" href="/favicon.ico" sizes="48x48">
+<link rel="icon" type="image/png" href="/icon-192.png" sizes="192x192">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700&family=Figtree:wght@400;600;700&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="tokens.css?v=b20df1c9">
+<link rel="stylesheet" href="shapematch.css?v=6c419f1d">
+</head>
+<body class="sm sm-root">
+<main class="sm-wrap">
+  <header class="sm-top">
+    <a class="sm-back" href="index.html"><svg class="sm-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>Countrees</a>
+    <h1>Shape Match</h1>
+  </header>
+
+  <section class="sm-hud" aria-live="polite">
+    <div class="sm-cell">
+      <span class="sm-k">Shape</span>
+      <span class="sm-v"><b id="smRound">1</b><span class="sm-of">/<span id="smRounds">5</span></span></span>
+      <span class="sm-prog" id="smProg" aria-hidden="true"></span>
+    </div>
+    <div class="sm-cell">
+      <span class="sm-k">Tries</span>
+      <span class="sm-v"><span id="smPips" class="sm-pips"></span></span>
+    </div>
+    <div class="sm-cell sm-score">
+      <span class="sm-k">Score</span>
+      <span class="sm-v"><b id="smScore">0</b></span>
+    </div>
+  </section>
+
+  <div class="sm-map" id="smMap">
+    <canvas id="smCv" tabindex="0" aria-label="World map. Drag the silhouette to where the country belongs. Arrow keys move it, Enter drops it."></canvas>
+    <div class="sm-wash" id="smWash" aria-hidden="true"></div>   <!-- experimental direction wash, see washHint() in shapematch.js -->
+    <div class="sm-toast" id="smToast" role="alert" hidden></div>
+    <div class="sm-load" id="smLoad">Loading the chart...</div>
+  </div>
+
+  <div class="sm-dock">
+    <p class="sm-msg" id="smMsg" role="status">Drag the shape to where it sits on the map.</p>
+    <div class="sm-bar">
+      <button class="sm-btn" id="smSkip" type="button" disabled>Skip</button>
+      <button class="sm-btn sm-primary" id="smNext" type="button" hidden>Next shape<svg class="sm-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
+    </div>
+  </div>
+
+  <section class="sm-end" id="smEnd" hidden>
+    <p class="sm-eyebrow">Chart complete</p>
+    <p class="sm-total"><b id="smTotal">0</b><span>of <span id="smMax">0</span></span></p>
+    <span class="sm-meter" aria-hidden="true"><i id="smMeter"></i></span>
+    <table class="sm-rows"><thead><tr><th>Country</th><th>Tries</th><th>Points</th></tr></thead><tbody id="smRows"></tbody></table>
+    <button class="sm-btn sm-primary sm-wide" id="smAgain" type="button">Play again</button>
+    <button class="sm-btn sm-wide" id="smBack" type="button" hidden>Back to menu</button>
+  </section>
+
+  <p class="sm-note">The map is a Mercator projection, so a shape grows toward the poles and shrinks toward the equator as you drag it.</p>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
+<script src="data.js?v=6cdd3f0a"></script>
+<script src="shapematch.js?v=2e379aa0"></script>
+</body>
+</html>

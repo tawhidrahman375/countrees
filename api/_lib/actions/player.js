@@ -51,6 +51,14 @@ const play = {
       });
       if (r.played) throw fail(403, 'ls-daily', 'You have played the free Lost Signal for today.', { key, usage: players.usageOf(row, await store.getPlays(user.id, day), now) });
     }
+    if (key === 'shapematch-daily' && !sub) {                   // free Shape Match: today's five shapes, once a UTC day. The day is kept in the player record.
+      const r = await players.mutate(user.id, p => {
+        if (p.sm && p.sm.day === day) return { skipSave: true, played: true };
+        p.sm = { day };
+        return {};
+      });
+      if (r.played) throw fail(403, 'sm-daily', 'You have played the free Shape Match for today.', { key, usage: players.usageOf(row, await store.getPlays(user.id, day), now) });
+    }
     let used = 0;
     if (!sub && !resume && econ.countsAsPlay(key)) {
       const r = await store.consumePlay(user.id, day, ECON.gating.freePlaysPerDay);
