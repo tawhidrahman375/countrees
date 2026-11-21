@@ -20,6 +20,7 @@ function graceEnd(row) {
   return isFinite(since) ? since + cfg.billing.graceDays * 864e5 : null;
 }
 function hasAccess(row, now) {
+  if (row && row.pro_granted_at) return true;               // a free Pro launch spot (api/proclaim.js): no billing, so no grace period or renewal
   if (!row || row.subscriber !== true) return false;
   if (row.subscription_status !== 'past_due') return true;
   const end = graceEnd(row);
@@ -58,7 +59,7 @@ function accountOf(row, now) {
   const pastDue = row.subscription_status === 'past_due', end = pastDue ? graceEnd(row) : null;
   return { subscriber: hasAccess(row, now), status: row.subscription_status || null, cancelAtPeriodEnd: !!row.cancel_at_period_end,
     periodEnd: row.current_period_end || null, merged: !!row.merged_at, hasCustomer: !!row.stripe_customer_id, username: row.username || null,
-    pastDue, graceEndsAt: end != null ? new Date(end).toISOString() : null,
+    proGrant: !!row.pro_granted_at, pastDue, graceEndsAt: end != null ? new Date(end).toISOString() : null,
     pendingDeletion: row.pending_deletion === true, deletionDate: row.pending_deletion === true ? row.deletion_date || null : null };
 }
 

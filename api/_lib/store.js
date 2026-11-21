@@ -65,6 +65,22 @@ const impl = {
     fail(error, 'set billing');
     return data && data.length ? data[0] : null;
   },
+  // Free Pro launch spots (see supabase/migrations). grantPro marks the player once: it returns the row, or null if they already had a grant.
+  // claimProSpot takes one spot atomically: the spots left, or -1 when none were left.
+  async grantPro(uid, nowIso) {
+    const { data, error } = await db().from('players').update({ pro_granted_at: nowIso }).eq('user_id', uid).is('pro_granted_at', null).select('*');
+    fail(error, 'grant pro');
+    return data && data.length ? data[0] : null;
+  },
+  async revokePro(uid) {
+    const { error } = await db().from('players').update({ pro_granted_at: null }).eq('user_id', uid);
+    fail(error, 'revoke pro');
+  },
+  async claimProSpot() {
+    const { data, error } = await db().rpc('claim_pro_spot');
+    fail(error, 'claim pro spot');
+    return typeof data === 'number' ? data : -1;
+  },
   async findPlayerByCustomer(customerId) {
     const { data, error } = await db().from('players').select('*').eq('stripe_customer_id', customerId).maybeSingle();
     fail(error, 'find customer');

@@ -20,6 +20,7 @@ module.exports = {
     'leaderboard/rename': { windowSec: 60, max: 10 },
     'leaderboard/submit': { windowSec: 60, max: 20 },
     checkout: { windowSec: 60, max: 10 },
+    proclaim: { windowSec: 3600, max: 5 },
     portal: { windowSec: 60, max: 10 },
     webhook: { windowSec: 60, max: 300 },
     account: { windowSec: 3600, max: 3 }

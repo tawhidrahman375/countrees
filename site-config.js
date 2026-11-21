@@ -25,6 +25,16 @@ var SITE_CONFIG = {
     anonKey: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImpxbG90YXBjbHZ4eXVwbWl2am16Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTExNDEyNTAsImV4cCI6MjEwNjcxNzI1MH0.WxNtVnx2cbMK0e5-Wv2sjHobsv1O9JyGOkI-arGjQkg'
   },
 
+  // Free Pro launch spots and the feedback form (prospots.js). The counter lives in Supabase (table pro_spots, function claim_pro_spot, see
+  // supabase/migrations). The Web3Forms access key is public by design: it can only send the form to the owner's inbox. api.web3forms.com is in the CSP connect-src.
+  proSpots: {
+    total: 10,                 // the size of the launch, for the meter (the live count itself comes from Supabase)
+    lowAt: 3,                  // at or below this many spots left the count turns red
+    pollMs: 10000,             // how often the page re-reads the count while it is visible
+    web3forms: { url: 'https://api.web3forms.com/submit', accessKey: '9e1bf8a4-ea02-4f25-8a44-024fac5c5638' },
+    modes: ['Classic', 'Country Knockout', 'Lost Signal', 'All Countries', 'Capital Dash', 'Corridor', 'Flag Finder', 'Shape Guesser', 'Border Quiz', 'Population Rank']
+  },
+
   // PostHog product analytics (EU cloud). The project key is public by design: it can only add events. Nothing runs until the player presses Accept on
   // the consent banner (analytics.js), and the server-side subscription events (api/_lib/analytics.js) need that same choice. The ingestion host is also
   // in the CSP connect-src: the meta tag in index.html and the header in vercel.json. The library is pinned in the <head> of index.html (version + SRI hash).

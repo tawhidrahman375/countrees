@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/posthog-js@1.435.8/dist/array.no-external.js https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2/dist/umd/supabase.js; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' https://flagcdn.com data:; connect-src 'self' https://api.stripe.com https://jqlotapclvxyupmivjmz.supabase.co https://eu.i.posthog.com https://cdn.jsdelivr.net/npm/world-atlas@2/; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/posthog-js@1.435.8/dist/array.no-external.js https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2/dist/umd/supabase.js; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' https://flagcdn.com data:; connect-src 'self' https://api.stripe.com https://api.web3forms.com https://jqlotapclvxyupmivjmz.supabase.co https://eu.i.posthog.com https://cdn.jsdelivr.net/npm/world-atlas@2/; object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
 <meta name="theme-color" content="#F4EEDF">
 <meta name="mobile-web-app-capable" content="yes">
@@ -27,8 +27,8 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700&family=Figtree:wght@400;600;700&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="tokens.css?v=b20df1c9">
-<link rel="stylesheet" href="site.css?v=bfc83aee">
-<link rel="stylesheet" href="game.css?v=cf0c9360">
+<link rel="stylesheet" href="site.css?v=da7b62fa">
+<link rel="stylesheet" href="game.css?v=ec9164f7">
 </head>
 <body>
 <svg class="sprite" aria-hidden="true" focusable="false">
@@ -205,6 +205,36 @@
         </ul>
         <p class="keys kb-only">Fly: <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or arrows, <kbd>Shift</kbd> boosts, scroll zooms, <kbd>H</kbd> hints, <kbd>Esc</kbd> opens the menu. On a phone, touch and hold to steer.</p>
         <p class="keys touch-only">On a phone: drag on the left side to steer the plane (push further to go faster), hold Boost to sprint or double-tap it to keep it on, pinch or use + and − to zoom, drag to pan the map. Hint and Menu are on screen.</p>
+      </section>
+      <section class="proclaim panel" id="proSpots" hidden aria-labelledby="proTitle">
+        <span class="eyebrow proclaim-kick"><svg class="ic fill" aria-hidden="true"><use href="#i-flame"/></svg>Limited drop</span>
+        <h2 id="proTitle">Free Pro: Limited Spots</h2>
+        <p class="proclaim-sub">Only <b class="procount" id="proCount" aria-live="polite">10</b> spots left. No card needed. Claim yours before they're gone.</p>
+        <div class="prometer" aria-hidden="true"><i id="proFill"></i></div>
+        <form class="sform" id="proForm" novalidate>
+          <input type="hidden" name="type" value="pro_claim">
+          <input type="checkbox" name="botcheck" class="sr" tabindex="-1" autocomplete="off" aria-hidden="true">
+          <div class="field"><label for="proEmail">Email</label><input class="q" id="proEmail" name="email" type="email" required autocomplete="email" inputmode="email" placeholder="you@example.com"></div>
+          <div class="field"><label for="proMode">What's your favourite game mode?</label><select class="q" id="proMode" name="favourite_mode"></select></div>
+          <div class="field"><label for="proWhy">Why do you want Pro? <span class="opt">Optional</span></label><input class="q" id="proWhy" name="why_pro" type="text" maxlength="200" autocomplete="off" placeholder="One line is plenty"></div>
+          <p class="fielderr" id="proErr" role="alert"></p>
+          <button type="submit" class="primary big" id="proGo">Claim My Free Spot</button>
+        </form>
+        <p class="proclaim-done" id="proDone" role="status" hidden>You're in. Check your email.</p>
+      </section>
+      <p class="proclaim-gone" id="proGone" hidden><span class="chip">All spots claimed</span></p>
+      <section class="feedback" id="feedbackSec" aria-labelledby="fbTitle">
+        <h2 id="fbTitle">Got feedback or a suggestion?</h2>
+        <form class="sform" id="fbForm" novalidate>
+          <input type="hidden" name="type" value="feedback">
+          <input type="checkbox" name="botcheck" class="sr" tabindex="-1" autocomplete="off" aria-hidden="true">
+          <div class="field"><label for="fbEmail">Email <span class="opt">Optional</span></label><input class="q" id="fbEmail" name="email" type="email" autocomplete="email" inputmode="email" placeholder="So we can reply"></div>
+          <div class="field"><label for="fbMode">Favourite game mode?</label><select class="q" id="fbMode" name="favourite_mode"></select></div>
+          <div class="field"><label for="fbMsg">Message</label><textarea class="q" id="fbMsg" name="message" rows="4" maxlength="2000" required></textarea></div>
+          <p class="fielderr" id="fbErr" role="alert"></p>
+          <button type="submit" id="fbGo">Send Feedback</button>
+        </form>
+        <p class="proclaim-done" id="fbDone" role="status" hidden>Thanks, we'll read it.</p>
       </section>
       <footer id="siteFooter"></footer>
     </div>
@@ -424,12 +454,13 @@
 <script src="data.js?v=6cdd3f0a"></script>
 <script src="lostsignal.js?v=9ec8e1e7"></script>
 <script src="knockout.js?v=a8944bfb"></script>
-<script src="site-config.js?v=2325a51b"></script>
+<script src="site-config.js?v=01dcc56e"></script>
 <script src="auth.js?v=0cb09840"></script>
 <script src="leaderboard.js?v=a5b71058"></script>
 <script src="player.js?v=e172e860"></script>
 <script src="site.js?v=a929e1f9"></script>
+<script src="prospots.js?v=40ef5183"></script>
 <script src="analytics.js?v=fdace1bd"></script>
-<script src="game.js?v=fd74ae33"></script>
+<script src="game.js?v=4348f1af"></script>
 </body>
 </html>

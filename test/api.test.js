@@ -15,6 +15,7 @@ const checkoutApi = require('../api/checkout.js');
 const portalApi = require('../api/portal.js');
 const webhookApi = require('../api/webhook.js');
 const accountApi = require('../api/account.js');
+const proclaimApi = require('../api/proclaim.js');
 const purgeApi = require('../api/cron/purge.js');
 
 const ECON = econ.ECONOMY_CONFIG;
@@ -279,6 +280,25 @@ describe('subscriber status: the signed webhook is the only way in', () => {
     assert.equal(fake._players.get('u1').subscriber, false);                        // checkout never sets it
     const bad = await H.call(checkoutApi, { method: 'POST', token: H.tokenFor('u1'), body: { plan: 'lifetime' } });
     assert.equal(bad.status, 400);
+  });
+
+  test('free Pro claim: makes the account, grants access once per email, takes one spot each, and stops at zero', async () => {
+    const claim = email => H.call(proclaimApi, { method: 'POST', body: { email } });
+    assert.equal((await claim('nope')).status, 400);
+    assert.equal(fake._spots, 10);
+    const a = await claim('Fan@Example.com');
+    assert.equal(a.status, 200); assert.equal(a.json.left, 9);
+    const uid = fake._emails.get('fan@example.com'); assert.ok(uid);
+    assert.ok(fake._players.get(uid).pro_granted_at);
+    const players = require('../api/_lib/players');
+    assert.equal(players.hasAccess(fake._players.get(uid)), true);
+    assert.equal(players.accountOf(fake._players.get(uid)).proGrant, true);
+    const again = await claim('fan@example.com');                                    // same email: no second spot
+    assert.equal(again.json.already, true); assert.equal(fake._spots, 9);
+    fake._spots = 0;
+    const late = await claim('late@example.com');                                    // sold out: refused, and no grant is left behind
+    assert.equal(late.status, 409); assert.equal(late.json.error, 'sold_out');
+    assert.equal(fake._players.get(fake._emails.get('late@example.com')).pro_granted_at, null);
   });
 
   test('guest checkout: no sign-in needed for either plan, the consent checkbox stays, and the account comes from the Stripe email', async () => {

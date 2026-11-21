@@ -34,6 +34,10 @@ function createFakeStore() {
       return clone(cur);
     },
     async setBilling(uid, f) { const cur = players.get(uid); if (!cur) return null; Object.assign(cur, clone(f)); return clone(cur); },
+    _spots: 10,
+    async grantPro(uid, nowIso) { const cur = players.get(uid); if (!cur || cur.pro_granted_at) return null; cur.pro_granted_at = nowIso; return clone(cur); },
+    async revokePro(uid) { const cur = players.get(uid); if (cur) cur.pro_granted_at = null; },
+    async claimProSpot() { if (s._spots <= 0) return -1; s._spots -= 1; return s._spots; },
     async findPlayerByCustomer(c) { for (const r of players.values()) if (r.stripe_customer_id === c) return clone(r); return null; },
     async addTransactions(rows) { rows.forEach(r => tx.push(clone(r))); },
     async claimRun(runId, uid) { if (receipts.has(runId)) return false; receipts.set(runId, uid); return true; },

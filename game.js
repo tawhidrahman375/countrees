@@ -3159,7 +3159,7 @@
     const a = PL.account || {};
     if (!Auth.signedIn()) return `<h2 class="eyebrow sectionhead">Account</h2><div class="panel databox"><p class="small muted">You are playing as a guest. Your progress is saved on this device only, and free plays are counted on this device. Sign in to keep it on every device and join the online ranking.</p>` +
       `<div class="acctrow"><button id="profSignin" type="button" class="primary">${ICON('key')}Sign in</button></div></div>`;
-    const plan = a.subscriber ? `Subscriber${a.periodEnd ? (a.cancelAtPeriodEnd ? '. Ends on ' : '. Renews on ') + lbDate(Date.parse(a.periodEnd)) : ''}.` : `Free plan: ${GATE.freePlaysPerDay} plays a day.`;
+    const plan = a.subscriber && a.proGrant && !a.hasCustomer ? 'Free Pro. Unlimited plays and the subscriber hangar.' : a.subscriber ? `Subscriber${a.periodEnd ? (a.cancelAtPeriodEnd ? '. Ends on ' : '. Renews on ') + lbDate(Date.parse(a.periodEnd)) : ''}.` : `Free plan: ${GATE.freePlaysPerDay} plays a day.`;
     const notes = (a.pendingDeletion && a.deletionDate ? `<p class="small"><b>${esc(deletionNote(a.deletionDate))}</b></p>` : '') +
       (a.pastDue ? `<p class="small"><b>${a.subscriber && a.graceEndsAt ? 'Payment failed. Update your card in Manage billing by ' + esc(lbDate(Date.parse(a.graceEndsAt))) + ' to keep access.' : 'Payment failed, so subscriber access has stopped. Update your card in Manage billing to restore it.'}</b></p>` : '');
     return `<h2 class="eyebrow sectionhead">Account</h2><div class="panel databox"><p class="small">Signed in as <b>${esc(Auth.email())}</b>. ${esc(plan)}</p>${notes}<div class="acctrow">` +
