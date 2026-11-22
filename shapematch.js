@@ -19,7 +19,7 @@
     minArea: 6e-4,                                // steradians. Shape Guesser uses 3e-4; smaller countries are too tiny to drop on a phone
     // the strip of the Mercator map that is shown fills the room the screen leaves above the tray: between a tight window (small screens in landscape)
     // and the whole map up to `full` degrees. The projection is never stretched, only more or less of it is shown.
-    lat: { tightTop: 72, tightBottom: -52, full: 85 },
+    lat: { tightTop: 72, tightBottom: -52, full: 85, fullBottom: -58 },   // fullBottom stops short of Antarctica, which is left off the map
     mapPad: 16,                                   // air left under the tray (px)
     maxScale: 6,                                  // clamp on the piece scale near the poles
     snap: { minFrac: 0.03, sizeFrac: 0.6 },       // snap radius = max(minFrac of map width, sizeFrac of the shape's larger side)
@@ -110,7 +110,7 @@
     // how tall the map can be: the viewport below the map's own top edge, less the tray and a little air, so the tray stays on screen
     const scroller = box.closest('.page'), pageTop = box.getBoundingClientRect().top + (scroller ? scroller.scrollTop : window.scrollY);
     const room = window.innerHeight - pageTop - th - T.gap - SM_CONFIG.mapPad;
-    const tightTop = merc(L.tightTop), tightBot = merc(L.tightBottom), fullTop = merc(L.full), fullBot = merc(-L.full);
+    const tightTop = merc(L.tightTop), tightBot = merc(L.tightBottom), fullTop = merc(L.full), fullBot = merc(L.fullBottom);
     const t = clamp((room - s * (tightTop - tightBot)) / (s * (fullTop - fullBot) - s * (tightTop - tightBot)), 0, 1);
     const top = tightTop + (fullTop - tightTop) * t, bot = tightBot + (fullBot - tightBot) * t;       // the window grows from tight to the whole map
     MH = Math.round(s * (top - bot));                                // height of the map itself
@@ -134,9 +134,10 @@
     b.strokeStyle = C.ink; b.globalAlpha = 0.12; b.lineWidth = 1;
     b.beginPath(); bp(d3.geoGraticule().step([30, 30])()); b.stroke();
     b.globalAlpha = 1;
-    b.fillStyle = C.land; b.beginPath(); bp(topojson.feature(world, world.objects.land)); b.fill();
+    const ANTARCTICA = '010', noAnt = world.objects.countries.geometries.filter(g => String(g.id).padStart(3, '0') !== ANTARCTICA);
+    b.fillStyle = C.land; b.beginPath(); bp(topojson.feature(world, { type: 'GeometryCollection', geometries: noAnt })); b.fill();
     b.strokeStyle = C.paper300; b.lineWidth = 0.8; b.lineJoin = 'round';
-    b.beginPath(); bp(topojson.mesh(world, world.objects.countries, (x, y) => x !== y)); b.stroke();
+    b.beginPath(); bp(topojson.mesh(world, { type: 'GeometryCollection', geometries: noAnt }, (x, y) => x !== y)); b.stroke();
     b.restore();
     b.strokeStyle = C.ink; b.lineWidth = 1; b.beginPath(); b.roundRect(0.5, 0.5, W - 1, MH - 1, SM_CONFIG.tray.radius); b.stroke();
 
