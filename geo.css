@@ -1,0 +1,12 @@
+/* Country pages under /geo/. They reuse the static page layout in site.css (body.legal, .lp). Colours, spacing and type come from tokens.css. */
+.geo-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--sp-3); margin: 0 0 var(--sp-4); padding: 0; list-style: none; max-width: none; }
+.geo-facts li { margin: 0; padding: var(--sp-3); background: var(--paper-100); border: 1px solid var(--paper-300); border-radius: var(--r-md); }
+.geo-facts b { display: block; font-size: var(--fs-12); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2); }
+.geo-cta { margin: var(--sp-6) 0 0; padding: var(--sp-5); background: var(--paper-100); border: 1px solid var(--ink); border-radius: var(--r-md); box-shadow: var(--elev); }
+.geo-cta p { margin: 0 0 var(--sp-3); }
+.lp a.cta-button { display: inline-flex; align-items: center; justify-content: center; min-height: var(--touch); padding: var(--sp-2) var(--sp-5); background: var(--accent); color: var(--on-accent); border: 1px solid var(--ink); border-radius: var(--r-md); font-weight: 700; text-decoration: none; }
+.lp a.cta-button:active { transform: scale(.97); }
+.geo-faq h3 { margin: var(--sp-4) 0 var(--sp-1); font-family: var(--font-display); font-size: var(--fs-16); font-weight: 700; line-height: var(--lh-tight); }
+.geo-faq p { margin-bottom: var(--sp-2); }
+.geo-related { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-5); list-style: none; padding: 0; max-width: none; }
+.geo-related li { margin: 0; }

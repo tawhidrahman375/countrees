@@ -1,0 +1,32 @@
+name: SEO Page Generator
+on:
+  schedule:
+    - cron: '0 9 * * *'  # 09:00 UTC daily
+  workflow_dispatch:       # manual trigger from GitHub UI
+
+permissions:
+  contents: write
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'   # package.json requires node >= 20
+
+      - run: npm ci
+
+      - name: Generate SEO pages
+        # --no-git: the commit and push happen in the next step, once git has an identity
+        run: node scripts/generator.js --no-git
+
+      - name: Commit and push
+        run: |
+          git config user.email "seo-bot@countrees.org"
+          git config user.name "Countrees SEO Bot"
+          git add data/seo-pages.csv sitemap.xml geo
+          git diff --staged --quiet || git commit -m "SEO: daily page generation $(date +%Y-%m-%d)"
+          git push
