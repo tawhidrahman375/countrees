@@ -5,6 +5,7 @@
 //   node scripts/generator.js --count 5    build exactly 5
 //   node scripts/generator.js --dry-run    show which rows would be built, write nothing
 //   node scripts/generator.js --no-git     write files but do not commit or push
+//   node scripts/generator.js --note "text"  add a note to the log line
 //
 // Safe to run twice: a row is only picked while built is "false", and sitemap URLs are only added if they are not already there.
 const fs = require('fs');
@@ -170,12 +171,40 @@ function addToSitemap(slugs) {
 }
 
 // ---- run ----
+const START = Date.now();
+const HEADER = '# Format: date | built | total | tier | remaining | errors | skipped | sitemap | duration | commit | pages [| note]';
+const REQUIRED = ['country', 'slug', 'capital', 'population', 'region', 'fun_stat', 'difficulty', 'map_difficulty_reason', 'common_confusion', 'game_modes'];
+
+// A row with a missing field cannot be built (error). A row whose unique text is too short is thin content: skipped on purpose, not an error.
+function check(r) {
+  const missing = REQUIRED.filter(k => !r[k]);
+  if (missing.length) return { error: `missing ${missing.join(', ')}` };
+  if (!DIFFICULTY[r.difficulty]) return { error: `bad difficulty "${r.difficulty}"` };
+  if (!/^[a-z0-9-]+$/.test(r.slug)) return { error: 'bad slug' };
+  const faqs = [1, 2, 3].filter(n => r[`faq_${n}_q`] && r[`faq_${n}_a`]).length;
+  if (r.map_difficulty_reason.length < 80 || r.common_confusion.length < 80 || faqs < 3) return { skip: 'thin content' };
+  return {};
+}
+
+function countSitemap() { return (fs.readFileSync(SITEMAP, 'utf8').match(/<url>/g) || []).length; }
+
+// Keep the one-line format description at the top of the log, creating the file or prepending it if it is missing.
+function ensureLogHeader() {
+  fs.mkdirSync(path.dirname(LOG), { recursive: true });
+  if (!fs.existsSync(LOG)) return fs.writeFileSync(LOG, HEADER + '\n');
+  const text = fs.readFileSync(LOG, 'utf8');
+  if (!text.startsWith('# Format:')) fs.writeFileSync(LOG, HEADER + '\n' + text);
+}
+
 function main() {
   const args = process.argv.slice(2);
   const dry = args.includes('--dry-run'), noGit = args.includes('--no-git');
   const ci = args.indexOf('--count');
   const override = ci >= 0 ? parseInt(args[ci + 1], 10) : null;
   if (ci >= 0 && !(override > 0)) { console.error('--count needs a positive number'); process.exit(1); }
+  const ni = args.indexOf('--note');
+  const note = ni >= 0 ? String(args[ni + 1] || '').trim() : '';
+  if (ni >= 0 && !note) { console.error('--note needs some text'); process.exit(1); }
 
   const { head, rows } = readRows();
   const builtCount = rows.filter(r => r.built === 'true').length;
@@ -188,30 +217,53 @@ function main() {
   }
   const tier = [3, 10, 20].indexOf(getDailyCount()) + 1;
   const count = override || getDailyCount();
-  const batch = todo.slice(0, count);
+
+  // Walk the waiting rows until `count` pages are chosen. Skipped and errored rows do not use up the count, but they stay "false" and are retried next run.
+  const batch = [], skipped = [], errors = [];
+  for (const r of todo) {
+    if (batch.length >= count) break;
+    const c = check(r);
+    if (c.error) { errors.push({ slug: r.slug || r.country || '?', why: c.error }); console.log(`  error ${r.slug || r.country}: ${c.error}`); }
+    else if (c.skip) { skipped.push(r.slug); console.log(`  skip ${r.slug}: ${c.skip}`); }
+    else batch.push(r);
+  }
   console.log(`${builtCount} built, ${todo.length} waiting, ${override ? 'override' : 'ramp'} count ${count}, building ${batch.length}`);
   batch.forEach(r => console.log(`  ${dry ? 'would build' : 'build'} geo/${r.slug}.html (${r.country})`));
-  if (dry || !batch.length) return;
 
-  fs.mkdirSync(GEO, { recursive: true });
-  const live = rows.filter(x => x.built === 'true' || batch.includes(x));       // only link to pages that exist
-  batch.forEach(r => fs.writeFileSync(path.join(GEO, `${r.slug}.html`), page(r, live)));
-  addToSitemap(batch.map(r => r.slug));
-  batch.forEach(r => { r.built = 'true'; });
-  writeRows(head, rows);
-
-  // One line per run that built pages, for the next session to read instead of parsing the CSV. The commit hash is only known after the commit.
-  function log(hash) {
-    fs.mkdirSync(path.dirname(LOG), { recursive: true });
-    const day = new Date().toISOString().slice(0, 10);
-    fs.appendFileSync(LOG, `${day} | built: ${batch.length} | total: ${builtCount + batch.length} | tier: ${tier} | remaining: ${todo.length - batch.length} | commit: ${hash} | pages: ${batch.map(r => r.slug).join(', ')}
-`);
+  // Pages are written one at a time so one bad row cannot stop the rest.
+  const done = [];
+  if (!dry && batch.length) {
+    fs.mkdirSync(GEO, { recursive: true });
+    const live = rows.filter(x => x.built === 'true' || batch.includes(x));       // only link to pages that exist
+    for (const r of batch) {
+      try { fs.writeFileSync(path.join(GEO, `${r.slug}.html`), page(r, live)); done.push(r); }
+      catch (e) { errors.push({ slug: r.slug, why: e.message }); console.log(`  error ${r.slug}: ${e.message}`); }
+    }
+    addToSitemap(done.map(r => r.slug));
+    done.forEach(r => { r.built = 'true'; });
+    writeRows(head, rows);
   }
+  const built = dry ? batch : done;
+
+  // One line per run, for the next session to read instead of parsing the CSV. The commit hash is only known after the commit.
+  function line(hash) {
+    const day = new Date().toISOString().slice(0, 10);
+    return [day, `built: ${built.length}`, `total: ${builtCount + (dry ? 0 : built.length)}`, `tier: ${tier}`,
+      `remaining: ${todo.length - (dry ? 0 : built.length)}`,
+      `errors: ${errors.length}${errors.length ? ` (${errors.map(e => e.slug).join(', ')})` : ''}`,
+      `skipped: ${skipped.length}`, `sitemap: ${countSitemap()}`, `duration: ${Math.round((Date.now() - START) / 1000)}s`,
+      `commit: ${hash}`, `pages: ${built.map(r => r.slug).join(', ')}`, ...(note ? [`note: ${note}`] : [])].join(' | ');
+  }
+  if (dry) return console.log(`would log: ${line('dry-run')}`);
+  if (!batch.length && !skipped.length && !errors.length) return;            // nothing was attempted: no log line
+  function log(hash) { ensureLogHeader(); fs.appendFileSync(LOG, line(hash) + '\n'); }
+
+  if (!done.length) { log('none'); return; }
   if (noGit) { log('none'); return console.log('--no-git: files written, nothing committed'); }
   // Add only the files this script owns. A blanket "git add -A" would sweep up unrelated work in the tree.
   const git = (...a) => execFileSync('git', a, { cwd: ROOT, stdio: 'inherit' });
   git('add', 'data/seo-pages.csv', 'sitemap.xml', 'geo');
-  git('commit', '-m', `SEO: add ${batch.length} country pages`);
+  git('commit', '-m', `SEO: add ${done.length} country pages`);
   log(execFileSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: ROOT, encoding: 'utf8' }).trim());
   git('add', 'logs/seo-log.md');
   git('commit', '-m', 'SEO: log run');

@@ -21,7 +21,7 @@ jobs:
 
       - name: Generate SEO pages
         # --no-git: the commit and push happen in the next step, once git has an identity
-        run: node scripts/generator.js --no-git
+        run: node scripts/generator.js --no-git --note "scheduled"
 
       - name: Commit and push
         run: |
