@@ -16,6 +16,7 @@ const ROOT = path.join(__dirname, '..');
 const CSV = path.join(ROOT, 'data', 'seo-pages.csv');
 const SITEMAP = path.join(ROOT, 'sitemap.xml');
 const GEO = path.join(ROOT, 'geo');
+const LOG = path.join(ROOT, 'logs', 'seo-log.md');
 const ORIGIN = 'https://countrees.org';                   // the apex is the canonical host
 const POSTHOG = 'https://cdn.jsdelivr.net/npm/posthog-js@1.435.8/dist/array.no-external.js';
 const POSTHOG_SRI = 'sha256-Ix1bB81g0mbQm2fVzrrsU0UAkHaO6uVIPNVah0xI2ek=';   // keep in step with index.html and the CSP in vercel.json
@@ -185,6 +186,7 @@ function main() {
     if (builtCount < 140) return 10;
     return 20;
   }
+  const tier = [3, 10, 20].indexOf(getDailyCount()) + 1;
   const count = override || getDailyCount();
   const batch = todo.slice(0, count);
   console.log(`${builtCount} built, ${todo.length} waiting, ${override ? 'override' : 'ramp'} count ${count}, building ${batch.length}`);
@@ -198,11 +200,21 @@ function main() {
   batch.forEach(r => { r.built = 'true'; });
   writeRows(head, rows);
 
-  if (noGit) return console.log('--no-git: files written, nothing committed');
+  // One line per run that built pages, for the next session to read instead of parsing the CSV. The commit hash is only known after the commit.
+  function log(hash) {
+    fs.mkdirSync(path.dirname(LOG), { recursive: true });
+    const day = new Date().toISOString().slice(0, 10);
+    fs.appendFileSync(LOG, `${day} | built: ${batch.length} | total: ${builtCount + batch.length} | tier: ${tier} | remaining: ${todo.length - batch.length} | commit: ${hash} | pages: ${batch.map(r => r.slug).join(', ')}
+`);
+  }
+  if (noGit) { log('none'); return console.log('--no-git: files written, nothing committed'); }
   // Add only the files this script owns. A blanket "git add -A" would sweep up unrelated work in the tree.
   const git = (...a) => execFileSync('git', a, { cwd: ROOT, stdio: 'inherit' });
   git('add', 'data/seo-pages.csv', 'sitemap.xml', 'geo');
   git('commit', '-m', `SEO: add ${batch.length} country pages`);
+  log(execFileSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: ROOT, encoding: 'utf8' }).trim());
+  git('add', 'logs/seo-log.md');
+  git('commit', '-m', 'SEO: log run');
   git('push');
 }
 main();
