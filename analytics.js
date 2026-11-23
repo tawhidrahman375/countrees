@@ -3,7 +3,10 @@
  *
  * The library itself is a pinned, SRI-checked <script> in the <head> of index.html. Loading it sends nothing. This file calls posthog.init() only once
  * Consent.given() is true, and opts out and forgets the visitor again if the choice changes to rejected. No autocapture, no page views, no session
- * recording, no surveys, no feature flag requests: only the events below, sent by name.
+ * recording, no surveys, no feature flag requests: only the events below, sent by name. PostHog's own pageview is off because there is no router;
+ * Analytics.pageview() sends '$pageview' with a page_type when game.js swaps between the home list and a game.
+ *
+ *   Analytics.pageview(pageType)    '$pageview' with { page_type: 'landing' | 'game' }, once per change of screen
  *
  *   Analytics.track(event, props)   send one event. Does nothing without consent. Waits until a signed-in player is identified, so it lands on the right person.
  *   Analytics.enabled()             true when consent is given and PostHog is set up (checkout.js sends this to the server for the subscription events)
@@ -16,7 +19,7 @@
 
   var CFG = (window.SITE_CONFIG && window.SITE_CONFIG.analytics && window.SITE_CONFIG.analytics.posthog) || {};
   var configured = /^phc_\w+$/.test(String(CFG.key || '')) && /^https:\/\/[^\s]+$/.test(String(CFG.host || ''));
-  var started = false, gate = null;
+  var started = false, gate = null, page = null, lastPage = null;
 
   // Auth callbacks and checkout returns put secrets in the URL (#access_token=..., ?code=..., ?cs=cs_...). PostHog adds the URL, referrer and
   // pathname to every event, so before_send redacts them in every string property before anything leaves the browser. If redaction ever
@@ -66,10 +69,11 @@
       });
     } else if (ph.has_opted_out_capturing()) ph.opt_in_capturing();
     gate = Promise.resolve(window.Auth && Auth.ready).then(identify, identify);
+    if (page) { var p = page; page = null; Analytics.pageview(p); }       // the screen shown before the player accepted
   }
 
   function stop() {
-    gate = null;
+    gate = null; page = null; lastPage = null;
     var ph = lib();
     if (ph && started) { ph.reset(); ph.opt_out_capturing(); }
   }
@@ -82,6 +86,14 @@
         var ph = lib();
         if (ph && allowed()) ph.capture(event, props || {});
       });
+    },
+    // The site is one page that swaps screens, so there is no router event to hook: game.js calls this when the screen changes.
+    // pageType is 'landing' (the home list) or 'game'. A repeat of the current type is ignored. Before consent it is remembered and sent on Accept.
+    pageview: function (pageType) {
+      if (!allowed() || !gate) { page = pageType; return; }
+      if (pageType === lastPage) return;
+      lastPage = pageType;
+      Analytics.track('$pageview', { page_type: pageType });
     }
   };
   window.Analytics = Analytics;

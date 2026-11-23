@@ -107,7 +107,7 @@ async function trackSubscription(name, sub, out, eventId) {
   if (!sub.metadata || sub.metadata.analytics_consent !== '1') return;
   const plan = planOf(sub), props = { plan };
   if (name === 'subscription_created') { const usd = planUsd(plan); if (usd != null) props.amount_usd = usd; }      // the listed price, from the plan config
-  await analytics.capture(name, out.userId, props, eventId);
+  await analytics.capture(name, out.userId, props, name === 'subscription_created' ? 'subscription_created:' + sub.id : eventId);   // one per subscription, whichever Stripe event gets here first
 }
 
 // The list price of a plan in US dollars, from the plan config, or null when the plan or the currency is not known.
@@ -165,6 +165,7 @@ async function handleEvent(event) {
     } else if (customerId) await store.setBilling(userId, { stripe_customer_id: customerId });
     const out = await applySubscription(sub, userId);
     await trackPayment(o, sub, out, event.id);
+    await trackSubscription('subscription_created', sub, out, event.id);      // also here, so it does not depend on the endpoint listening for customer.subscription.created; PostHog drops the repeat by uuid
     return out;
   }
   if (event.type === 'customer.subscription.created') {

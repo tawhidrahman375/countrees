@@ -456,7 +456,10 @@ describe('subscriber status: the signed webhook is the only way in', () => {
       await get('u1', 'me');
       stripe._subs.set('sub_1', consenting('monthly'));
       await hook('checkout.session.completed', paid({ currency: 'gbp' }), 'evt_gbp');
-      assert.equal(sent.length, 1); assert.equal(sent[0].properties.plan, 'monthly'); assert.ok(!('amount_usd' in sent[0].properties));
+      const pay = sent.filter(b => b.event === 'payment_confirmed');
+      assert.equal(pay.length, 1); assert.equal(pay[0].properties.plan, 'monthly'); assert.ok(!('amount_usd' in pay[0].properties));
+      const made = sent.find(b => b.event === 'subscription_created');      // checkout.session.completed sends it too, with the uuid customer.subscription.created would use
+      assert.ok(made); assert.equal(made.uuid, analytics.uuidFor('subscription_created:sub_1'));
       sent.length = 0;
       stripe._subs.set('sub_1', sub({ metadata: { supabase_user_id: 'u1', plan: 'monthly' } }));      // never pressed Accept
       await hook('checkout.session.completed', paid(), 'evt_noconsent');

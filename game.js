@@ -1538,7 +1538,12 @@
   // the home list: a mode shows "–" until it has been played once, then its personal best (0 if it was played but never scored)
   const playedOnce = key => (PL.stats.runsByKey[key] || 0) > 0 || bestOf(key) != null;
   // analytics (analytics.js): a no-op until the player accepts the consent banner. runKey is the board the current run counts for.
-  const track = (event, props) => { if (window.Analytics) Analytics.track(event, props); };
+  // game_started defaults to referral_source 'organic'; a caller (the SEO pages, later) passes its own to override it. A started game is a 'game' page view.
+  const track = (event, props) => {
+    if (!window.Analytics) return;
+    if (event === 'game_started') { Analytics.pageview('game'); props = Object.assign({ referral_source: 'organic' }, props); }
+    Analytics.track(event, props);
+  };
   const runKey = () => daily ? 'daily' : variant ? variant.key : mode;
   function zeroBest(key) {
     if (key === 'corridor-sd') return plural(0, 'round', 'rounds');
@@ -1976,6 +1981,7 @@
     refreshFirstVisit();
     refreshLocks();
     $('menu').classList.remove('hidden');
+    if (window.Analytics) Analytics.pageview('landing');
   }
 
   // home rows: every mode, with All Countries and Corridor split into their variants
