@@ -11,6 +11,10 @@
  *   Analytics.track(event, props)   send one event. Does nothing without consent. Waits until a signed-in player is identified, so it lands on the right person.
  *   Analytics.enabled()             true when consent is given and PostHog is set up (checkout.js sends this to the server for the subscription events)
  *
+ * Own devices: run once in the browser console on each device, then Accept the banner (the tag only applies with consent):
+ *     localStorage.setItem('countrees_internal', '1')        to undo: localStorage.removeItem('countrees_internal')
+ * That sets the PostHog person property internal = true. Filter on it, or put "internal = true" in the test exclusion cohort (204044).
+ *
  * Signed-in players are identified by their Supabase user id and nothing else: never the email address. A guest has an anonymous id held in this browser.
  * The same user id is the distinct id of the server-side events (api/_lib/analytics.js).
  */
@@ -20,6 +24,11 @@
   var CFG = (window.SITE_CONFIG && window.SITE_CONFIG.analytics && window.SITE_CONFIG.analytics.posthog) || {};
   var configured = /^phc_\w+$/.test(String(CFG.key || '')) && /^https:\/\/[^\s]+$/.test(String(CFG.host || ''));
   var started = false, gate = null, page = null, lastPage = null;
+
+  // countrees.org/go (vercel.json) redirects to /?src=tiktok, for the TikTok bio link. The visit is remembered here and sent as 'tiktok_redirect' once
+  // the player has accepted analytics: nothing can be sent before that, so a visitor who never accepts is not counted. The referrer survives the redirect.
+  var tiktok = null;
+  try { if (new URLSearchParams(location.search).get('src') === 'tiktok') tiktok = { timestamp: new Date().toISOString(), referrer: document.referrer || null }; } catch (e) { /* no URL support */ }
 
   // Auth callbacks and checkout returns put secrets in the URL (#access_token=..., ?code=..., ?cs=cs_...). PostHog adds the URL, referrer and
   // pathname to every event, so before_send redacts them in every string property before anything leaves the browser. If redaction ever
@@ -50,6 +59,15 @@
   function identify() {
     var ph = lib(), uid = window.Auth && Auth.userId();
     if (ph && allowed() && uid && ph.get_distinct_id() !== uid) ph.identify(uid);
+    tagInternal();
+  }
+
+  // Own devices: localStorage countrees_internal = '1' (set once from the console, see the header) tags the person { internal: true } so PostHog filters
+  // and the test exclusion cohort can leave this traffic out. Runs after consent like everything else here; re-applied after sign-in changes the id.
+  function tagInternal() {
+    var ph = lib(), flag = null;
+    try { flag = localStorage.getItem('countrees_internal'); } catch (e) { /* storage blocked */ }
+    if (ph && allowed() && flag === '1') ph.identify(ph.get_distinct_id(), { internal: true });
   }
 
   function start() {
@@ -70,6 +88,11 @@
     } else if (ph.has_opted_out_capturing()) ph.opt_in_capturing();
     gate = Promise.resolve(window.Auth && Auth.ready).then(identify, identify);
     if (page) { var p = page; page = null; Analytics.pageview(p); }       // the screen shown before the player accepted
+    if (tiktok) {
+      var t = tiktok; tiktok = null;
+      Analytics.track('tiktok_redirect', t);
+      try { var q = new URLSearchParams(location.search); q.delete('src'); history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q : '') + location.hash); } catch (e) { /* leave the URL */ }
+    }
   }
 
   function stop() {

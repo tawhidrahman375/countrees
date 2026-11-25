@@ -1,5 +1,8 @@
 {
   "cleanUrls": true,
+  "redirects": [
+    { "source": "/go", "destination": "/?src=tiktok", "permanent": false }
+  ],
   "functions": {
     "api/**/*.js": { "maxDuration": 15 }
   },

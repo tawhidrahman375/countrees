@@ -313,6 +313,19 @@ describe('subscriber status: the signed webhook is the only way in', () => {
     assert.equal(bad.status, 400);
   });
 
+  test('streak-save: a guest can leave an email and streak, a repeat updates the row, a bad email is refused', async () => {
+    const save = body => P('streak-save', { method: 'POST', body });
+    assert.equal((await save({ email: 'nope', streak_count: 3 })).status, 400);
+    const a = await save({ email: 'Fan@Example.com', streak_count: 7 });
+    assert.equal(a.status, 200);
+    const row = fake._streakSaves.get('fan@example.com');
+    assert.equal(row.streak_count, 7); assert.equal(row.source, 'paywall');
+    await save({ email: 'fan@example.com', streak_count: 9 });
+    assert.equal(fake._streakSaves.size, 1); assert.equal(fake._streakSaves.get('fan@example.com').streak_count, 9);
+    await save({ email: 'x@y.co', streak_count: -4 });
+    assert.equal(fake._streakSaves.get('x@y.co').streak_count, 0);
+  });
+
   test('free Pro claim: makes the account, grants access once per email, takes one spot each, and stops at zero', async () => {
     const claim = email => H.call(proclaimApi, { method: 'POST', body: { email } });
     assert.equal((await claim('nope')).status, 400);
@@ -449,8 +462,22 @@ describe('subscriber status: the signed webhook is the only way in', () => {
       assert.equal((await hook('checkout.session.completed', paid({ amount_total: 2399 }), 'evt_pay')).json.duplicate, true);
       const e = sent.filter(b => b.event === 'payment_confirmed');
       assert.equal(e.length, 1);
-      assert.equal(e[0].distinct_id, 'u1'); assert.equal(e[0].uuid, analytics.uuidFor('evt_pay'));    // a retry that got past would carry the same uuid
+      assert.equal(e[0].distinct_id, 'u1'); assert.equal(e[0].uuid, analytics.uuidFor('payment_confirmed:sub_1'));    // deduped by subscription id
       assert.equal(e[0].properties.plan, 'yearly'); assert.equal(e[0].properties.amount_usd, 23.99);
+      assert.equal(e[0].properties.subscription_id, 'sub_1'); assert.equal(e[0].properties.amount, 23.99); assert.equal(e[0].properties.currency, 'usd');
+    });
+    test('payment_failed carries the attempt count, only with consent', async () => {
+      await get('u1', 'me');
+      stripe._subs.set('sub_1', consenting('monthly'));
+      const inv = { id: 'in_1', subscription: 'sub_1', attempt_count: 2, customer_email: 'a@b.co' };
+      assert.equal((await hook('invoice.payment_failed', inv, 'evt_fail')).status, 200);
+      const f = sent.filter(b => b.event === 'payment_failed');
+      assert.equal(f.length, 1); assert.equal(f[0].distinct_id, 'u1');
+      assert.equal(f[0].properties.subscription_id, 'sub_1'); assert.equal(f[0].properties.attempt_count, 2); assert.equal(f[0].properties.customer_email, 'a@b.co');
+      sent.length = 0;
+      stripe._subs.set('sub_1', sub({ metadata: { supabase_user_id: 'u1', plan: 'monthly' } }));
+      await hook('invoice.payment_failed', inv, 'evt_fail2');
+      assert.equal(sent.filter(b => b.event === 'payment_failed').length, 0);
     });
     test('payment_confirmed leaves the amount out when the currency is not USD, and nothing is sent without consent', async () => {
       await get('u1', 'me');

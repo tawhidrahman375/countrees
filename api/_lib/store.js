@@ -87,6 +87,12 @@ const impl = {
     return data || null;
   },
 
+  // paywall soft capture: one row per email. A repeat updates the streak and keeps the first created_at (it is not in the payload).
+  async saveStreak(email, streakCount, source) {
+    const { error } = await db().from('streak_saves').upsert({ email, streak_count: streakCount, source }, { onConflict: 'email' });
+    fail(error, 'save streak');
+  },
+
   async addTransactions(rows) {
     if (!rows.length) return;
     const { error } = await db().from('transactions').insert(rows);

@@ -15,6 +15,7 @@ module.exports = {
     'player/equip-skin': { windowSec: 60, max: 30 },
     'player/active-run': { windowSec: 60, max: 12 },
     'player/merge': { windowSec: 3600, max: 5 },
+    'player/streak-save': { windowSec: 3600, max: 5 },
     'leaderboard/top': { windowSec: 60, max: 60 },
     'leaderboard/profile': { windowSec: 60, max: 30 },
     'leaderboard/rename': { windowSec: 60, max: 10 },

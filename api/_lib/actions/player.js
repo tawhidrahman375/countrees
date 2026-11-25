@@ -161,4 +161,17 @@ const merge = {
   }
 };
 
-module.exports = { me, play, settle, 'purchase-skin': purchaseSkin, 'equip-skin': equipSkin, 'active-run': activeRun, merge };
+// paywall soft capture: a guest or a signed-in player leaves an email and their streak. Nothing else is touched and no account is made.
+const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,255}\.[^\s@]{2,}$/;
+const streakSave = {
+  methods: ['POST'], auth: 'optional',
+  async run({ body }) {
+    const email = String(body.email || '').trim().toLowerCase();
+    if (!EMAIL.test(email) || email.length > 254) throw fail(400, 'bad_email', 'Enter a valid email address.');
+    const n = Math.floor(Number(body.streak_count));
+    await store.saveStreak(email, Number.isFinite(n) ? Math.min(Math.max(n, 0), 100000) : 0, 'paywall');
+    return { body: { ok: true } };
+  }
+};
+
+module.exports = { me, play, settle, 'purchase-skin': purchaseSkin, 'equip-skin': equipSkin, 'active-run': activeRun, merge, 'streak-save': streakSave };

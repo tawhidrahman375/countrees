@@ -660,6 +660,8 @@
   .plancard .planprice small { font-family: var(--font-body); font-size: var(--fs-14); color: var(--ink-2); font-weight: 600; }
   .plancard button { margin-top: var(--sp-2); width: 100%; }
   .pwdisc { padding: var(--sp-4); margin-bottom: var(--sp-4); }
+  .pwcapture { padding: var(--sp-4); margin: var(--sp-5) 0 var(--sp-4); display: grid; gap: var(--sp-3); }
+  .pwcapture[hidden], .pwplans[hidden], .pwdisc[hidden] { display: none; }
   .acctrow { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-3); align-items: center; }
   /* share card banner: the dark strip with the player's plane and contrail flying through it */
   .sc-top { position: relative; aspect-ratio: 900 / 165; align-items: flex-start; padding: 2.4cqw 3.4cqw; border-radius: var(--r-sm); border: 1px solid var(--ink); background: var(--dark-map); overflow: hidden; }

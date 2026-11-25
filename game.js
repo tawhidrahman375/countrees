@@ -3093,9 +3093,36 @@
     renderPlans();
     if (window.Site) Site.disclosure($('pwDisclosure'));
     setStatus($('pwMsg'), '');
+    // a free player who just ran out of plays sees the email capture first, with Subscribe now under it. Back home is always there.
+    const limitHit = ['limit', 'ko-daily', 'ls-daily', 'sm-daily'].indexOf(reason) >= 0 && !isSubscriber();
+    capStreak = streakInfo().cur;
+    $('pwCapEmail').value = ''; setStatus($('pwCapMsg'), '');
+    $('pwCapTitle').textContent = capStreak > 0 ? 'Save your streak' : 'Save your spot';
+    $('pwCapText').textContent = "Leave your email and we'll reach out when we have updates.";
+    showPaywallOffer(!limitHit);
     $('paywall').classList.remove('hidden');
-    $('pwClose').focus();
+    (limitHit ? $('pwCapEmail') : $('pwClose')).focus();
   }
+  let capStreak = 0;
+  function showPaywallOffer(show) {          // true: the plans and the subscription disclosure. false: the email capture.
+    $('pwCapture').hidden = show;
+    $('pwPlans').hidden = !show;
+    $('pwDisclosure').hidden = !show;
+  }
+  $('pwCapSub').onclick = () => { showPaywallOffer(true); $('pwClose').focus(); };
+  $('pwCapGo').onclick = async () => {
+    const email = $('pwCapEmail').value.trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return setStatus($('pwCapMsg'), 'Enter a valid email address.', true);
+    setBusy($('pwCapGo'), true);
+    try {
+      await Auth.api('POST', 'player/streak-save', { email, streak_count: capStreak }, { guest: true });
+      track('email_captured', { source: 'paywall', streak_count: capStreak });
+      showPaywallOffer(true);
+      setStatus($('pwMsg'), "Saved. We'll be in touch with updates.");
+    } catch (e) {
+      setStatus($('pwCapMsg'), e.code === 'offline' ? "You're offline." : ((e && e.message) || "Couldn't save that. Try again, or subscribe below."), true);
+    } finally { setBusy($('pwCapGo'), false); }
+  };
   function closePaywall() {
     $('paywall').classList.add('hidden');
     if (paywallOpener && paywallOpener !== document.body && document.contains(paywallOpener)) paywallOpener.focus();

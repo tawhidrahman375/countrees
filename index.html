@@ -28,7 +28,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700&family=Figtree:wght@400;600;700&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="tokens.css?v=af829bf1">
 <link rel="stylesheet" href="site.css?v=da7b62fa">
-<link rel="stylesheet" href="game.css?v=9835f0b5">
+<link rel="stylesheet" href="game.css?v=21f6e7ee">
 <link rel="stylesheet" href="shapematch.css?v=fb43326b">
 </head>
 <body data-sm="embedded">
@@ -445,6 +445,14 @@
     <p class="lead" id="pwLead"></p>
     <p class="small muted" id="pwModes"></p>
     <div class="panel pwusage" id="pwUsage" hidden></div>
+    <div class="panel pwcapture" id="pwCapture" hidden>
+      <h2 class="display" id="pwCapTitle">Save your streak</h2>
+      <p class="muted" id="pwCapText">Leave your email and we'll reach out when we have updates.</p>
+      <label class="sr" for="pwCapEmail">Email address</label>
+      <input class="q" id="pwCapEmail" type="email" autocomplete="email" inputmode="email" placeholder="you@example.com" maxlength="254">
+      <div class="btns"><button id="pwCapGo" type="button" class="primary">Save my spot</button><button id="pwCapSub" type="button">Subscribe now</button></div>
+      <div class="savemsg" id="pwCapMsg" role="status" aria-live="polite"></div>
+    </div>
     <div class="pwplans" id="pwPlans"></div>
     <div class="panel pwdisc" id="pwDisclosure"></div>
     <div class="savemsg" id="pwMsg" role="status" aria-live="polite"></div>
@@ -516,8 +524,8 @@
 <script src="player.js?v=596a8fd6"></script>
 <script src="site.js?v=a929e1f9"></script>
 <script src="prospots.js?v=71fcbb6d"></script>
-<script src="analytics.js?v=7d34ed41"></script>
-<script src="shapematch.js?v=62e9747d"></script>
-<script src="game.js?v=f0647c58"></script>
+<script src="analytics.js?v=da10f858"></script>
+<script src="shapematch.js?v=ea3dfcc9"></script>
+<script src="game.js?v=7acb8641"></script>
 </body>
 </html>

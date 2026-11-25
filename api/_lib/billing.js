@@ -121,9 +121,21 @@ function planUsd(plan) {
 async function trackPayment(session, sub, out, eventId) {
   if (!out || !out.applied || out.deleted || !out.userId) return;
   if (!sub.metadata || sub.metadata.analytics_consent !== '1') return;
-  const props = { plan: planOf(sub) };
+  const props = { plan: planOf(sub), subscription_id: sub.id, currency: session.currency || null };
+  if (typeof session.amount_total === 'number') props.amount = session.amount_total / 100;
+  const email = (session.customer_details && session.customer_details.email) || session.customer_email;
+  if (email) props.customer_email = email;
   if (String(session.currency || '').toLowerCase() === 'usd' && typeof session.amount_total === 'number') props.amount_usd = session.amount_total / 100;
-  await analytics.capture('payment_confirmed', out.userId, props, eventId);
+  await analytics.capture('payment_confirmed', out.userId, props, 'payment_confirmed:' + sub.id);   // one per subscription, even if Stripe replays the event under a new id
+}
+
+// payment_failed: sent from invoice.payment_failed, same consent rule. Every retry is a new Stripe event, so the seed is the event id.
+async function trackPaymentFailed(invoice, sub, out, eventId) {
+  if (!out || !out.applied || out.deleted || !out.userId) return;
+  if (!sub.metadata || sub.metadata.analytics_consent !== '1') return;
+  const props = { subscription_id: sub.id, attempt_count: typeof invoice.attempt_count === 'number' ? invoice.attempt_count : null };
+  if (invoice.customer_email) props.customer_email = invoice.customer_email;
+  await analytics.capture('payment_failed', out.userId, props, eventId);
 }
 
 async function currentSubscription(id) {
@@ -184,7 +196,10 @@ async function handleEvent(event) {
     const subId = o.subscription || (o.parent && o.parent.subscription_details && o.parent.subscription_details.subscription);
     if (!subId) return { ignored: true };
     const sub = await currentSubscription(typeof subId === 'string' ? subId : subId.id);
-    return sub ? applySubscription(sub, null) : { ignored: true };
+    if (!sub) return { ignored: true };
+    const out = await applySubscription(sub, null);
+    await trackPaymentFailed(o, sub, out, event.id);
+    return out;
   }
   return { ignored: true };
 }
