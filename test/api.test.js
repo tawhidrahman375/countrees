@@ -313,17 +313,40 @@ describe('subscriber status: the signed webhook is the only way in', () => {
     assert.equal(bad.status, 400);
   });
 
-  test('streak-save: a guest can leave an email and streak, a repeat updates the row, a bad email is refused', async () => {
-    const save = body => P('streak-save', { method: 'POST', body });
-    assert.equal((await save({ email: 'nope', streak_count: 3 })).status, 400);
-    const a = await save({ email: 'Fan@Example.com', streak_count: 7 });
-    assert.equal(a.status, 200);
+  test('streak-save, guest: one bonus per email, decided by the database, and a bad email is refused', async () => {
+    const save = (email, extra) => P('streak-save', { method: 'POST', body: Object.assign({ email, streak_count: 7 }, extra) });
+    assert.equal((await save('nope')).status, 400);
+    assert.equal((await save('a@b.co', { reason: 'bogus' })).status, 400);
+    const a = await save('Fan@Example.com');
+    assert.equal(a.status, 200); assert.equal(a.json.bonus, true); assert.equal(a.json.guest, true);
     const row = fake._streakSaves.get('fan@example.com');
-    assert.equal(row.streak_count, 7); assert.equal(row.source, 'paywall');
-    await save({ email: 'fan@example.com', streak_count: 9 });
-    assert.equal(fake._streakSaves.size, 1); assert.equal(fake._streakSaves.get('fan@example.com').streak_count, 9);
-    await save({ email: 'x@y.co', streak_count: -4 });
-    assert.equal(fake._streakSaves.get('x@y.co').streak_count, 0);
+    assert.equal(row.streak_count, 7); assert.equal(row.bonus_claimed, true); assert.equal(row.source, 'paywall_bonus');
+    const again = await save('fan@example.com');                                   // the same email again, any casing: nothing more
+    assert.equal(again.json.bonus, false); assert.equal(again.json.why, 'email_used');
+    assert.equal(fake._streakSaves.size, 1);
+  });
+
+  test('streak-save, signed in: one more play today, server enforced, once per email and once per account per day', async () => {
+    const save = (uid, email, extra) => post(uid, 'streak-save', Object.assign({ email, streak_count: 3 }, extra));
+    for (let i = 0; i < ECON.gating.freePlaysPerDay; i++) assert.equal((await startRun('u1')).r.status, 200);
+    const out = await startRun('u1');
+    assert.equal(out.r.status, 403); assert.equal(out.r.json.error, 'limit');
+    const g = await save('u1', 'one@x.co');
+    assert.equal(g.json.bonus, true); assert.equal(g.json.guest, undefined);
+    assert.equal((await startRun('u1')).r.status, 200);                            // the bonus play
+    assert.equal((await startRun('u1')).r.json.error, 'limit');                     // and no more
+    assert.equal((await save('u1', 'two@x.co')).json.why, 'account_today');         // a second email on the same account the same day gives nothing
+    assert.equal((await startRun('u1')).r.json.error, 'limit');
+    assert.equal((await save('u2', 'one@x.co')).json.why, 'email_used');            // another account cannot reuse the email
+  });
+
+  test('streak-save, signed in: lifts the once-a-day block of a daily mode, once', async () => {
+    assert.equal((await startRun('u1', { mode: 'lostsignal', variant: 'lostsignal-daily' })).r.status, 200);
+    const second = await startRun('u1', { mode: 'lostsignal', variant: 'lostsignal-daily' });
+    assert.equal(second.r.json.error, 'ls-daily');
+    assert.equal((await post('u1', 'streak-save', { email: 'ls@x.co', streak_count: 0, reason: 'ls-daily' })).json.bonus, true);
+    assert.equal((await startRun('u1', { mode: 'lostsignal', variant: 'lostsignal-daily' })).r.status, 200);
+    assert.equal((await startRun('u1', { mode: 'lostsignal', variant: 'lostsignal-daily' })).r.json.error, 'ls-daily');
   });
 
   test('free Pro claim: makes the account, grants access once per email, takes one spot each, and stops at zero', async () => {

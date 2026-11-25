@@ -889,6 +889,16 @@
         resolve({ ok: true, ticket: null, usage: usageLocal() });
       });
     },
+    // the paywall email bonus for a guest (the server only says whether the email may have one): one more free play today on this device.
+    // For a once-a-day mode that is lifting today's block on that mode. The limits here are device-side already (see the note above startRun).
+    grantBonus: function (reason) {
+      var today = utcDay(Date.now());
+      if (reason === 'ko-daily') { var ko = readKo(); if (ko.day === today) { ko.day = null; writeKo(ko); } }
+      else if (reason === 'ls-daily') { var ls = readLs(); if (ls.day === today) { ls.day = null; writeLs(ls); } }
+      else if (reason === 'sm-daily') { var sm = readSm(); if (sm.day === today) { sm.day = null; writeSm(sm); } }
+      else { var u = readPlays(); if (u.count > 0) { u.count -= 1; try { localStorage.setItem(PLAYS_KEY, JSON.stringify(u)); } catch (e) { /* storage blocked */ } } }
+      return Promise.resolve(usageLocal());
+    },
     usage: function () { return Promise.resolve(usageLocal()); },
 
     // ---- guest progress that can be added to an account ----
@@ -1024,6 +1034,7 @@
   var PB = {
     get kind() { return remoteOn() ? 'remote' : 'local'; },
     get storageOk() { return remoteOn() ? true : localBackend.storageOk; },
+    grantBonus: localBackend.grantBonus,
     guestProgress: localBackend.guestProgress, mergeDeclined: localBackend.mergeDeclined, declineMerge: localBackend.declineMerge,
     mergeGuest: function () { return remote.mergeGuest(); }
   };

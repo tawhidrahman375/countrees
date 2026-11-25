@@ -87,10 +87,17 @@ const impl = {
     return data || null;
   },
 
-  // paywall soft capture: one row per email. A repeat updates the streak and keeps the first created_at (it is not in the payload).
-  async saveStreak(email, streakCount, source) {
-    const { error } = await db().from('streak_saves').upsert({ email, streak_count: streakCount, source }, { onConflict: 'email' });
-    fail(error, 'save streak');
+  // paywall bonus: true the first time an email claims it, false after that (decided in the database, atomically).
+  async claimStreakBonus(email, streakCount) {
+    const { data, error } = await db().rpc('claim_streak_bonus', { p_email: email, p_streak: streakCount });
+    fail(error, 'claim streak bonus');
+    return data === true;
+  },
+  // one extra free play for a signed-in account today: true once per account per UTC day.
+  async grantDayBonus(uid, day) {
+    const { data, error } = await db().rpc('grant_day_bonus', { p_user: uid, p_day: day });
+    fail(error, 'grant day bonus');
+    return data === true;
   },
 
   async addTransactions(rows) {

@@ -36,7 +36,18 @@ function createFakeStore() {
     async setBilling(uid, f) { const cur = players.get(uid); if (!cur) return null; Object.assign(cur, clone(f)); return clone(cur); },
     _spots: 10,
     _streakSaves: new Map(),
-    async saveStreak(email, streakCount, source) { const cur = s._streakSaves.get(email); s._streakSaves.set(email, { email, streak_count: streakCount, source, created_at: cur ? cur.created_at : new Date().toISOString() }); },
+    async claimStreakBonus(email, streakCount) {
+      const cur = s._streakSaves.get(email);
+      if (cur && cur.bonus_claimed) return false;
+      s._streakSaves.set(email, { email, streak_count: streakCount, source: 'paywall_bonus', bonus_claimed: true, created_at: cur ? cur.created_at : new Date().toISOString() });
+      return true;
+    },
+    _bonusDays: new Set(),
+    async grantDayBonus(uid, day) {
+      const k = uid + '|' + day;
+      if (s._bonusDays.has(k)) return false;
+      s._bonusDays.add(k); plays.set(k, Math.max((plays.get(k) || 0) - 1, 0)); return true;
+    },
     async grantPro(uid, nowIso) { const cur = players.get(uid); if (!cur || cur.pro_granted_at) return null; cur.pro_granted_at = nowIso; return clone(cur); },
     async revokePro(uid) { const cur = players.get(uid); if (cur) cur.pro_granted_at = null; },
     async claimProSpot() { if (s._spots <= 0) return -1; s._spots -= 1; return s._spots; },

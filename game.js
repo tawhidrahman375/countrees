@@ -3093,18 +3093,21 @@
     renderPlans();
     if (window.Site) Site.disclosure($('pwDisclosure'));
     setStatus($('pwMsg'), '');
-    // a free player who just ran out of plays sees the email capture first, with Subscribe now under it. Back home is always there.
-    const limitHit = ['limit', 'ko-daily', 'ls-daily', 'sm-daily'].indexOf(reason) >= 0 && !isSubscriber();
+    // a free player who just ran out of plays is offered one more game for an email, once a day and never twice: the second time, plans only.
+    // Back home is always there.
+    capReason = ['limit', 'ko-daily', 'ls-daily', 'sm-daily'].indexOf(reason) >= 0 ? reason : null;
+    const offerBonus = !!capReason && !isSubscriber() && !bonusTakenToday();
     capStreak = streakInfo().cur;
     $('pwCapEmail').value = ''; setStatus($('pwCapMsg'), '');
-    $('pwCapTitle').textContent = capStreak > 0 ? 'Save your streak' : 'Save your spot';
-    $('pwCapText').textContent = "Leave your email and we'll reach out when we have updates.";
-    showPaywallOffer(!limitHit);
+    showPaywallOffer(!offerBonus);
     $('paywall').classList.remove('hidden');
-    (limitHit ? $('pwCapEmail') : $('pwClose')).focus();
+    (offerBonus ? $('pwCapEmail') : $('pwClose')).focus();
   }
-  let capStreak = 0;
-  function showPaywallOffer(show) {          // true: the plans and the subscription disclosure. false: the email capture.
+  let capStreak = 0, capReason = null;
+  const BONUS_KEY = 'countrees-paywall-bonus';           // the UTC day this device took the email bonus: no second capture that day
+  const utcToday = () => new Date().toISOString().slice(0, 10);
+  const bonusTakenToday = () => { try { return localStorage.getItem(BONUS_KEY) === utcToday(); } catch (e) { return false; } };
+  function showPaywallOffer(show) {          // true: the plans and the subscription disclosure. false: the email bonus.
     $('pwCapture').hidden = show;
     $('pwPlans').hidden = !show;
     $('pwDisclosure').hidden = !show;
@@ -3115,18 +3118,22 @@
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return setStatus($('pwCapMsg'), 'Enter a valid email address.', true);
     setBusy($('pwCapGo'), true);
     try {
-      await Auth.api('POST', 'player/streak-save', { email, streak_count: capStreak }, { guest: true });
-      track('email_captured', { source: 'paywall', streak_count: capStreak });
-      showPaywallOffer(true);
-      setStatus($('pwMsg'), "Saved. We'll be in touch with updates.");
+      const r = await Auth.api('POST', 'player/streak-save', { email, streak_count: capStreak, reason: capReason || 'limit' }, { guest: true });
+      try { localStorage.setItem(BONUS_KEY, utcToday()); } catch (e) { /* storage blocked: the server still allows one per email */ }
+      if (!r.bonus) {
+        showPaywallOffer(true);
+        setStatus($('pwMsg'), r.why === 'account_today' ? "You've already had your free game today. Subscribe for unlimited." : 'That email has already had its free game. Subscribe for unlimited.', true);
+        return;
+      }
+      if (r.guest) PB.grantBonus(capReason || 'limit');       // a guest is counted on this device, so the device applies it
+      track('email_captured', { source: 'paywall_bonus', streak_count: capStreak });
+      const back = paywallOpener;                              // the button that tried to start a game: press it again, straight back in
+      closePaywall();
+      if (back && back !== document.body && document.contains(back) && typeof back.click === 'function') back.click();
     } catch (e) {
-      setStatus($('pwCapMsg'), e.code === 'offline' ? "You're offline." : ((e && e.message) || "Couldn't save that. Try again, or subscribe below."), true);
+      setStatus($('pwCapMsg'), e.code === 'offline' ? "You're offline." : ((e && e.message) || "Couldn't unlock that. Try again, or subscribe below."), true);
     } finally { setBusy($('pwCapGo'), false); }
   };
-  function closePaywall() {
-    $('paywall').classList.add('hidden');
-    if (paywallOpener && paywallOpener !== document.body && document.contains(paywallOpener)) paywallOpener.focus();
-  }
   $('pwClose').onclick = closePaywall;
   function renderPlans() {
     const host = $('pwPlans'), save = savePercent();

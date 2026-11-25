@@ -161,16 +161,27 @@ const merge = {
   }
 };
 
-// paywall soft capture: a guest or a signed-in player leaves an email and their streak. Nothing else is touched and no account is made.
+// paywall bonus: leave an email, get one more free play. One per email address (the database decides, atomically). No account is made.
+//   Signed in: the server gives the account one extra play today (one per account per UTC day), and for a "once a day" mode it lifts today's block.
+//   Guest: guests are counted on their own device (see player.js), so the server cannot add the play. It only decides whether this email may have
+//   one and answers { bonus: true, guest: true }; the browser then applies it to the device count.
 const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,255}\.[^\s@]{2,}$/;
+const DAILY_MARK = { 'ko-daily': 'ko', 'ls-daily': 'ls', 'sm-daily': 'sm' };
 const streakSave = {
   methods: ['POST'], auth: 'optional',
-  async run({ body }) {
+  async run({ user, body, now }) {
     const email = String(body.email || '').trim().toLowerCase();
     if (!EMAIL.test(email) || email.length > 254) throw fail(400, 'bad_email', 'Enter a valid email address.');
+    const reason = String(body.reason || 'limit');
+    if (reason !== 'limit' && !Object.prototype.hasOwnProperty.call(DAILY_MARK, reason)) throw fail(400, 'bad_request', 'Unknown reason.');
     const n = Math.floor(Number(body.streak_count));
-    await store.saveStreak(email, Number.isFinite(n) ? Math.min(Math.max(n, 0), 100000) : 0, 'paywall');
-    return { body: { ok: true } };
+    if (!(await store.claimStreakBonus(email, Number.isFinite(n) ? Math.min(Math.max(n, 0), 100000) : 0))) return { body: { ok: true, bonus: false, why: 'email_used' } };
+    if (!user) return { body: { ok: true, bonus: true, guest: true } };
+    const day = econ.utcDay(now);
+    if (!(await store.grantDayBonus(user.id, day))) return { body: { ok: true, bonus: false, why: 'account_today' } };
+    const mark = DAILY_MARK[reason];
+    if (mark) await players.mutate(user.id, p => { if (p[mark] && p[mark].day === day) p[mark] = { day: null }; return {}; });
+    return { body: { ok: true, bonus: true } };
   }
 };
 
