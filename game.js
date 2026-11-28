@@ -3134,6 +3134,10 @@
       setStatus($('pwCapMsg'), e.code === 'offline' ? "You're offline." : ((e && e.message) || "Couldn't unlock that. Try again, or subscribe below."), true);
     } finally { setBusy($('pwCapGo'), false); }
   };
+  function closePaywall() {
+    $('paywall').classList.add('hidden');
+    if (paywallOpener && paywallOpener !== document.body && document.contains(paywallOpener)) paywallOpener.focus();
+  }
   $('pwClose').onclick = closePaywall;
   function renderPlans() {
     const host = $('pwPlans'), save = savePercent();
