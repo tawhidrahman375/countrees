@@ -190,7 +190,12 @@ window.setTimeline = async function (tl, flagIsos) {
   TL.caps.forEach(c => A.push({ t: c.t, d: c.d }));
   A.push({ t: at('antarctica').t0 + 0.5, d: P.dCorner }, { t: at('lastname').t0 + 0.1, d: P.dLand });
   LANDANCH = mono(A.filter((a, i) => i === 0 || a.t > A[i - 1].t + 0.01 && a.d >= A[i - 1].d));
-  SEAANCH = mono([{ t: at('oceans').t0, d: 0 }, { t: at('lastdrop').t0 + 0.4, d: P.dOMax * 0.985 }, { t: at('whole').t0 + 0.3, d: P.dOMax }]);
+  const seaA = [{ t: at('oceans').t0, d: 0 }, { t: at('lastdrop').t0 + 0.4, d: P.dOMax * 0.985 }, { t: at('whole').t0 + 0.3, d: P.dOMax }];
+  if (TL.ending.ocean) {   // the goal lands part-way through the oceans: pin the frontier distance that makes the counter read x100 to the moment "reached" is said
+    const need = CFG.GOAL * P.A0 - P.landTotal; let lo = 0, hi = P.dOMax; for (let n = 0; n < 40; n++) { const mid = (lo + hi) / 2; if (coveredAt(G.seaCu, mid) >= need) hi = mid; else lo = mid; }
+    seaA.splice(1, 0, { t: at('reached').t0 + 0.1, d: Math.min(hi, P.dOMax * 0.97) });
+  }
+  SEAANCH = mono(seaA);
   // camera keyframes
   const gc = (lat1, lon1, lat2, lon2) => Math.acos(clamp(Math.sin(lat1 * RAD) * Math.sin(lat2 * RAD) + Math.cos(lat1 * RAD) * Math.cos(lat2 * RAD) * Math.cos((lon2 - lon1) * RAD)));
   const toward = (p, q, f) => { const a = [Math.cos(p.lat * RAD) * Math.cos(p.lon * RAD), Math.cos(p.lat * RAD) * Math.sin(p.lon * RAD), Math.sin(p.lat * RAD)], b = [Math.cos(q.lat * RAD) * Math.cos(q.lon * RAD), Math.cos(q.lat * RAD) * Math.sin(q.lon * RAD), Math.sin(q.lat * RAD)];
@@ -210,7 +215,7 @@ window.setTimeline = async function (tl, flagIsos) {
   CAMS.push({ t: at('oceans').t0, lon: oc.lon + 40, lat: oc.lat, R: 1000, cy: 900, cut: true }, { t: at('lastdrop').t0, lon: ld.lon, lat: ld.lat, R: 1500, cy: 900 }, { t: at('whole').t0, lon: ld.lon, lat: ld.lat, R: 3000, cy: 900 });
   CAMS.sort((a, b) => a.t - b.t);
   // 'pile' is the finale phase: the pile of leftover copies, or, when the goal is reached part-way across the last planet, the x100 reached finish
-  PHASE = { go: at('go').t0, allland: at('allland').t0, oceans: at('oceans').t0, whole: at('whole').t0, leave: at('leave').t0, pile: at(TL.ending.reached ? 'reached' : 'pile').t0, cta: at('cta').t0 };
+  PHASE = { go: at('go').t0, allland: at('allland').t0, oceans: at('oceans').t0, whole: at('whole').t0, leave: TL.ending.ocean ? at('cta').t0 : at('leave').t0, pile: TL.ending.ocean ? at('cta').t0 : at(TL.ending.reached ? 'reached' : 'pile').t0, cta: at('cta').t0 };   // an ocean finish has no leave, planets or pile: 'whole' runs straight into the end card
 };
 function camAt(t) {
   let k = 0; while (k < CAMS.length - 1 && t >= CAMS[k + 1].t) k++;
@@ -228,6 +233,7 @@ function multAt(t) {
   const P = G.plan, A0 = P.A0;
   if (t < PHASE.oceans) return coveredAt(G.landCu, LANDANCH(t)) / A0;
   if (t < PHASE.whole + 0.3) return (P.landTotal + coveredAt(G.seaCu, SEAANCH(t))) / A0;
+  if (TL.ending.ocean) return P.surface / A0;
   let area = P.surface; CFG.planets.forEach(p => { const a = at(p.key); if (t < a.t0) return;
     if (TL.ending.reached && p.key === TL.ending.planet) area += (CFG.GOAL * A0 - area) * smooth((t - a.t0) / (at('reached').t0 + 0.3 - a.t0)); else area += p.area * smooth((t - a.t0) / 0.6); });
   return area / A0;
@@ -242,7 +248,7 @@ function paintGlobe(cam, dL, dO, flagK, allRed) {
   const sp = Math.sin(cam.lat * RAD), cp = Math.cos(cam.lat * RAD), l0 = cam.lon * RAD;
   const kmPx = KM / cam.R, edgeKm = CFG.glow.edgePx * kmPx, rimKm = CFG.glow.rimPx * kmPx;
   const oc = hexRgb(CFG.ocean), red = CFG.red, hot = CFG.rimHot;
-  const stripes = RUN.flagStripes.map(hexRgb), FL = RUN.flagLat || [41, 82], FLD = RUN.flagDraw === 'us' ? usFlagData() : null, FLO = RUN.flagLon || [-180, 180];
+  const stripes = RUN.flagStripes.map(hexRgb), FL = RUN.flagLat || [41, 82], FLD = flagSrc() ? usFlagData() : null, FLO = RUN.flagLon || [-180, 180];
   const col = tex.col, mk = tex.mask, ru = tex.rus, inv = 1 / CFG.grid.texStep;
   const sampleTex = (arr, ch, nch, fx, fy) => { const x0 = Math.floor(fx), y0 = Math.floor(fy), tx = fx - x0, ty = fy - y0, xa = ((x0 % TX) + TX) % TX, xb = (xa + 1) % TX, ya = clamp(y0, 0, TY - 1), yb = clamp(y0 + 1, 0, TY - 1);
     return lerp(lerp(arr[(ya * TX + xa) * nch + ch], arr[(ya * TX + xb) * nch + ch], tx), lerp(arr[(yb * TX + xa) * nch + ch], arr[(yb * TX + xb) * nch + ch], tx), ty); };
@@ -314,8 +320,10 @@ function usFlag() {
   for (let row = 0; row < 9; row++) { const n = row % 2 ? 5 : 6; for (let k = 0; k < n; k++) star(cw / 12 * (row % 2 ? 2 + 2 * k : 1 + 2 * k), ch / 10 * (row + 1), sh * 0.4); }
   return (USF = c);
 }
-function usFlagData() { if (USD) return USD; const c = document.createElement('canvas'); c.width = 380; c.height = 200; const g = c.getContext('2d'); g.drawImage(usFlag(), 0, 0, 380, 200); return (USD = g.getImageData(0, 0, 380, 200)); }
-function stripeFill(x, y, w, h) { if (RUN.flagDraw === 'us') { ctx.drawImage(usFlag(), x, y, w, h); return; } const s = RUN.flagStripes; s.forEach((c, i) => { ctx.fillStyle = c; ctx.fillRect(x, y + h * i / 3, w, h / 3 + 1); }); }
+// The home flag when it is not three plain bands: 'us' is drawn above, 'br' is the real flag image (flagcdn, cached by render.js into /flags/<iso>.png). null falls back to the stripes.
+function flagSrc() { const d = RUN.flagDraw; return d === 'us' ? usFlag() : (d === 'br' || d === 'cn') ? (FLAGS[RUN.iso] || null) : null; }
+function usFlagData() { if (USD) return USD; const c = document.createElement('canvas'); c.width = 380; c.height = 200; const g = c.getContext('2d'); g.drawImage(flagSrc(), 0, 0, 380, 200); return (USD = g.getImageData(0, 0, 380, 200)); }
+function stripeFill(x, y, w, h) { const fs = flagSrc(); if (fs) { ctx.drawImage(fs, x, y, w, h); return; } const s = RUN.flagStripes; s.forEach((c, i) => { ctx.fillStyle = c; ctx.fillRect(x, y + h * i / 3, w, h / 3 + 1); }); }
 
 function flagSphere(cx, cy, r, tint, alpha = 1, contin = null) {
   ctx.save(); ctx.globalAlpha *= alpha; ctx.beginPath(); ctx.arc(cx, cy, r, 0, 7); ctx.clip();
@@ -338,7 +346,7 @@ function silhouette() {
   if (SIL) return SIL; const f = FEATS.filter(x => x.properties.name === RUN.topoName);
   const proj = d3.geoConicEqualArea().parallels([50, 70]).rotate([-100, 0]).center([0, 62]).fitSize([300, 190], { type: 'FeatureCollection', features: f });
   const c = document.createElement('canvas'); c.width = 300; c.height = 190; const g = c.getContext('2d'); const path = d3.geoPath(proj, g);
-  g.save(); g.beginPath(); path(f[0]); g.clip(); if (RUN.flagDraw === 'us') g.drawImage(usFlag(), 0, 0, 300, 190); else RUN.flagStripes.forEach((col, i) => { g.fillStyle = col; g.fillRect(0, 190 * i / 3, 300, 190 / 3 + 1); }); g.restore();
+  g.save(); g.beginPath(); path(f[0]); g.clip(); if (flagSrc()) g.drawImage(flagSrc(), 0, 0, 300, 190); else RUN.flagStripes.forEach((col, i) => { g.fillStyle = col; g.fillRect(0, 190 * i / 3, 300, 190 / 3 + 1); }); g.restore();
   g.strokeStyle = '#fff'; g.lineWidth = 3; g.beginPath(); path(f[0]); g.stroke(); return (SIL = c);
 }
 
@@ -470,7 +478,8 @@ function frame(i) {
     counter(t, m, true);
   }
   if (phase === 'ocean') {
-    if (t < A.lastdrop.t0) outlined('NOW THE OCEANS', W / 2, 260, 100, { scale: inT('oceans'), emoji: '🧊' });
+    if (TL.ending.ocean && t >= A.reached.t0 && t < A.lastdrop.t0) { outlined(`×${CFG.GOAL} REACHED!`, W / 2, 260, 120, { scale: inTime(t, 'reached'), fill: YELLOW }); speedLines(A.reached.t0, t, W / 2, 700, 77); }
+    else if (t < A.lastdrop.t0) outlined('NOW THE OCEANS', W / 2, 260, 100, { scale: inT('oceans'), emoji: '🧊' });
     else outlined('THE LAST DROP', W / 2, 260, 118, { scale: inT('lastdrop') });
   }
   if (phase === 'whole') {   // whole planet: red globe becomes the flag-painted sphere
@@ -478,10 +487,12 @@ function frame(i) {
     if (k < 1) { const c2 = { ...cam, R: lerp(cam.R, 380, k), cy: lerp(cam.cy, 560, k), lon: ld0(), lat: 8 }; paintGlobe(c2, 0, 0, 0, true); ctx.save(); ctx.globalAlpha = 1 - k; ctx.restore(); }
     flagSphere(W / 2, 560, r, null, k, continents());
     outlined('THE WHOLE PLANET', W / 2, 200, 96, { scale: inT('whole') });
-    if (t >= A.still.t0) outlined(Math.round(CFG.GOAL - P.surfaceMult) + ' TO GO', W / 2, 640, 120, { fill: YELLOW, scale: inT('still'), emoji: '😱' });
+    if (TL.ending.ocean) outlined(`×${CFG.GOAL} PASSED!`, W / 2 - 40, 1040, 96, { fill: YELLOW, scale: inT('whole', 0.5), emoji: '😱' });
+    else if (t >= A.still.t0) outlined(Math.round(CFG.GOAL - P.surfaceMult) + ' TO GO', W / 2, 640, 120, { fill: YELLOW, scale: inT('still'), emoji: '😱' });
     counter(t, m, true);
   }
-  if (phase === 'planets' || phase === 'pile' || phase === 'end') {
+  if (TL.ending.ocean && phase === 'end') { ctx.save(); ctx.globalAlpha = 0.3; flagSphere(W / 2, 560, 360, null, 1, continents()); ctx.restore(); }   // ocean finish: the flag-painted Earth fades under the end card
+  if ((phase === 'planets' || phase === 'pile' || phase === 'end') && !TL.ending.ocean) {
     const E = CFG.earthPlanet, ek = smooth((t - A.leave.t0) / 0.7), ex = lerp(W / 2, E.x, ek), ey = lerp(560, E.y, ek), er = lerp(360, E.r, ek);
     const fade = phase === 'end' ? 0.3 : phase === 'pile' ? (TL.ending.reached ? 0.25 : 0.45) : 1;
     ctx.save(); ctx.globalAlpha = fade; flagSphere(ex, ey, er, null, 1, continents());
@@ -492,7 +503,8 @@ function frame(i) {
     if (phase === 'planets' && !TL.ending.reached && t >= A.rocky.t0 - 0.3) outlined('EVERY ROCKY PLANET', W / 2, 1120, 92, { scale: inT('rocky'), alpha: t < A.pile.t0 ? 1 : 0 });
     counter(t, m, phase === 'planets');
   }
-  if (TL.ending.reached && (phase === 'pile' || phase === 'end')) finale(t, phase, m);
+  if (TL.ending.ocean) { /* no planets, finale or pile */ }
+  else if (TL.ending.reached && (phase === 'pile' || phase === 'end')) finale(t, phase, m);
   else if (phase === 'pile' || phase === 'end') {
     const s = silhouette(), cnt = Math.round(CFG.GOAL - m), base = A.pile.t0, shown = phase === 'end' ? cnt : Math.min(cnt, Math.floor((t - base) / 0.045) + 1), pl = CFG.pile;
     ctx.save(); ctx.globalAlpha = phase === 'end' ? 0.3 : 1;

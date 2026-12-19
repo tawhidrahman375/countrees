@@ -25,7 +25,7 @@
     pile: { cols: 6, x0: 150, dx: 156, y0: 1130, dy: 82, scale: 0.7 },   // the stack of leftover copies
     endCard: { y1: 250, y2: 390, y3: 510, y4: 625, ogY: 1015, ogW: 900, urlY: 1400, bioY: 1520, subY: 1680, url: 'countrees.org', og: '/og-image.png' },   // branded outro: call to action on top, the Countrees card and address below
     earthPlanet: { x: 320, y: 380, r: 190 },
-    sfx: { vo: 1.0, ping: 0.34, whoosh: 0.3, stamp: 0.42, riser: 0.22, pop: 0.3, ding: 0.3, bed: 0.0 },   // bed is the optional music pad, off: the reference track is voice-led
+    sfx: { vo: 1.0, ping: 0.34, whoosh: 0.18, stamp: 0.42, riser: 0.22, pop: 0.3, ding: 0.3, bed: 0.0 },   // bed is the optional music pad, off: the reference track is voice-led
     tts: { voice: 'Microsoft Zira Desktop', rate: 0 },
     end: { holdSec: 4.6 },
   };
@@ -77,6 +77,79 @@
         { type: 'city', name: 'Sydney', iso: 'au', lat: -33.87, lon: 151.21 },
         { type: 'city', name: 'Buenos Aires', iso: 'ar', lat: -34.6, lon: -58.38 },
         { type: 'city', name: 'Delhi', iso: 'in', lat: 28.61, lon: 77.21 },
+      ],
+      cornerFrac: 0.995,
+    },
+    brazil: {
+      key: 'brazil', name: 'Brazil', NAME: 'BRAZIL', adj: 'Brazilian', plural: 'Brazils', topoName: 'Brazil', iso: 'br',
+      flagStripes: ['#009c3b', '#ffdf00', '#009c3b'],
+      flagDraw: 'br',                                                // the real flag image from flagcdn (see scene.html flagSrc)
+      flagLon: [-74, -28],
+      focus: { lat: -10, lon: -52 },
+      flagLat: [-34, 6],
+      lastLand: { name: 'Catanduanes', NAME: 'CATANDUANES', lat: 13.6, lon: 124.1, fact: 'A Philippine island at the edge of the world', FACT: 'A PHILIPPINE ISLAND AT THE EDGE OF THE WORLD', factIcon: 'flag' },
+      lastDrop: { name: 'Philippine Sea', NAME: 'PHILIPPINE SEA', lat: 13.9, lon: 125.1, fact: 'the farthest ocean from Brazil', FACT: 'THE FARTHEST OCEAN FROM BRAZIL' },
+      beats: [
+        { type: 'country', name: 'Argentina', topo: 'Argentina', iso: 'ar' },
+        { type: 'country', name: 'Colombia', topo: 'Colombia', iso: 'co' },
+        { type: 'country', name: 'Peru', topo: 'Peru', iso: 'pe' },
+        { type: 'city', name: 'Lagos', iso: 'ng', lat: 6.52, lon: 3.38 },
+        { type: 'city', name: 'London', iso: 'gb', lat: 51.51, lon: -0.13 },
+        { type: 'city', name: 'Cairo', iso: 'eg', lat: 30.04, lon: 31.24 },
+        { type: 'city', name: 'Moscow', iso: 'ru', lat: 55.76, lon: 37.62 },
+        { type: 'city', name: 'Dubai', iso: 'ae', lat: 25.2, lon: 55.27 },
+        { type: 'city', name: 'Tokyo', iso: 'jp', lat: 35.68, lon: 139.69 },
+        { type: 'city', name: 'Sydney', iso: 'au', lat: -33.87, lon: 151.21 },
+        { type: 'city', name: 'Delhi', iso: 'in', lat: 28.61, lon: 77.21 },
+      ],
+      cornerFrac: 0.995,
+    },
+    china: {
+      key: 'china', name: 'China', NAME: 'CHINA', adj: 'Chinese', plural: 'Chinas', topoName: 'China', iso: 'cn',
+      flagStripes: ['#de2910', '#de2910', '#de2910'],
+      flagDraw: 'cn',                                                // the real flag image from flagcdn (see scene.html flagSrc)
+      flagLon: [74, 134],
+      focus: { lat: 35, lon: 103 },
+      flagLat: [20, 50],
+      // farthest land from China by the distance field (the Chilean coast near the antipode); the --plan output checks it
+      lastLand: { name: 'Southern Chile', NAME: 'SOUTHERN CHILE', lat: -40.9, lon: -73.9, fact: 'A Chilean coast at the edge of the world', FACT: 'A CHILEAN COAST AT THE EDGE OF THE WORLD', factIcon: 'flag' },
+      lastDrop: { name: 'South Pacific', NAME: 'SOUTH PACIFIC', lat: -40.4, lon: -75.9, fact: 'the farthest ocean from China', FACT: 'THE FARTHEST OCEAN FROM CHINA' },
+      beats: [
+        { type: 'country', name: 'India', topo: 'India', iso: 'in' },
+        { type: 'country', name: 'Russia', topo: 'Russia', iso: 'ru' },
+        { type: 'country', name: 'Japan', topo: 'Japan', iso: 'jp' },
+        { type: 'city', name: 'Moscow', iso: 'ru', lat: 55.76, lon: 37.62 },
+        { type: 'city', name: 'Dubai', iso: 'ae', lat: 25.2, lon: 55.27 },
+        { type: 'city', name: 'Cairo', iso: 'eg', lat: 30.04, lon: 31.24 },
+        { type: 'city', name: 'London', iso: 'gb', lat: 51.51, lon: -0.13 },
+        { type: 'city', name: 'Sydney', iso: 'au', lat: -33.87, lon: 151.21 },
+        { type: 'city', name: 'Los Angeles', iso: 'us', lat: 34.05, lon: -118.24 },
+        { type: 'city', name: 'Lima', iso: 'pe', lat: -12.05, lon: -77.04 },
+        { type: 'city', name: 'Buenos Aires', iso: 'ar', lat: -34.6, lon: -58.38 },
+      ],
+      cornerFrac: 0.995,
+    },
+    india: {
+      key: 'india', name: 'India', NAME: 'INDIA', adj: 'Indian', plural: 'Indias', topoName: 'India', iso: 'in',
+      flagStripes: ['#ff9933', '#ffffff', '#138808'],                // top to bottom: saffron, white, green (the Ashoka Chakra is not drawn)
+      flagLon: [68, 97],
+      focus: { lat: 22, lon: 79 },
+      flagLat: [8, 35],
+      // farthest land from India by the distance field (the Peruvian coast near Lima); the --plan output checks it
+      lastLand: { name: 'Peruvian Coast', NAME: 'PERUVIAN COAST', lat: -11.1, lon: -77.6, fact: 'A Peruvian coast at the edge of the world', FACT: 'A PERUVIAN COAST AT THE EDGE OF THE WORLD', factIcon: 'flag' },
+      lastDrop: { name: 'South Pacific', NAME: 'SOUTH PACIFIC', lat: -21.9, lon: -97.6, fact: 'the farthest ocean from India', FACT: 'THE FARTHEST OCEAN FROM INDIA' },
+      beats: [
+        { type: 'country', name: 'Pakistan', topo: 'Pakistan', iso: 'pk' },
+        { type: 'country', name: 'China', topo: 'China', iso: 'cn' },
+        { type: 'country', name: 'Bangladesh', topo: 'Bangladesh', iso: 'bd' },
+        { type: 'city', name: 'Dubai', iso: 'ae', lat: 25.2, lon: 55.27 },
+        { type: 'city', name: 'Moscow', iso: 'ru', lat: 55.76, lon: 37.62 },
+        { type: 'city', name: 'Cairo', iso: 'eg', lat: 30.04, lon: 31.24 },
+        { type: 'city', name: 'Tokyo', iso: 'jp', lat: 35.68, lon: 139.69 },
+        { type: 'city', name: 'London', iso: 'gb', lat: 51.51, lon: -0.13 },
+        { type: 'city', name: 'Sydney', iso: 'au', lat: -33.87, lon: 151.21 },
+        { type: 'city', name: 'New York', iso: 'us', lat: 40.71, lon: -74.01 },
+        { type: 'city', name: 'Buenos Aires', iso: 'ar', lat: -34.6, lon: -58.38 },
       ],
       cornerFrac: 0.995,
     },

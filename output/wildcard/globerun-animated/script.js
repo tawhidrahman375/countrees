@@ -38,16 +38,23 @@ function lines(run, P) {
   add('only', `And that's only times ${P.landMult.toFixed(1)}.`, `And that's only ×${P.landMult.toFixed(1)}.`, { hold: CFG.pacing.hold.only });
   add('togo1', `${Math.round(G - P.landMult)} to go.`);
   add('oceans', 'So it takes the oceans.');
+  // a run that is already past the goal once it owns the whole Earth finishes in the oceans, with no planets (India: whole Earth is x161)
+  const oceanFinish = P.surfaceMult > G;
+  if (oceanFinish) {
+    if (P.landMult >= G) throw new Error(`this run reaches x${G} on land, before the oceans; only a finish in the oceans or on Venus is built`);
+    add('reached', `Times ${G} reached!`, `×${G} REACHED!`, { hold: CFG.pacing.hold.reached });
+  }
   const dropOk = km(P.farSea, run.lastDrop) < 1500;
   add('lastdrop', dropOk ? `The last drop is ${run.lastDrop.name}, ${run.lastDrop.fact}.` : `The last drop is the spot on Earth farthest from ${N}.`);
   add('whole', `Now the whole planet is ${N}. Times ${Math.round(P.surfaceMult)}.`, `Now the whole planet is ${N}. ×${Math.round(P.surfaceMult)}.`);
-  add('still', `Still ${Math.round(G - P.surfaceMult)} to go.`);
-  add('leave', 'So it leaves Earth.');
+  if (!oceanFinish) { add('still', `Still ${Math.round(G - P.surfaceMult)} to go.`); add('leave', 'So it leaves Earth.'); }
   let area = P.surface; const pm = {}, before = {}; CFG.planets.forEach(p => { before[p.key] = area / P.A0; area += p.area; pm[p.key] = area / P.A0; });
   const names = { moon: 'The Moon.', mercury: 'Mercury.', mars: 'Mars.' };
   const last = CFG.planets[CFG.planets.length - 1];   // Venus
   let ending = { reached: false };
-  if (pm[last.key] >= G) {
+  if (oceanFinish) {
+    ending = { reached: true, ocean: true, planet: null, planetName: 'Earth', pct: null };   // no planets: the downstream scene, audio and caption code still assume a Venus finish
+  } else if (pm[last.key] >= G) {
     // the goal is hit part-way across the last planet: "x100 reached!", how far across, then that share as a half-flag sphere
     if (before[last.key] >= G) throw new Error(`this run reaches x${G} before ${last.name}; only a finish on ${last.name} is built`);
     const frac = (G - before[last.key]) / (pm[last.key] - before[last.key]), pct = Math.round(frac * 100);

@@ -72,7 +72,7 @@ async function flagFile(iso) {   // public flag images, cached; only the two-let
     const { tl, vo } = await Script.build(run, plan, WORK, opts);
     console.log(`${tl.total.toFixed(1)} s, ${tl.frames} frames; drop wording matches Point Nemo: ${tl.dropOk}`);
     tl.order.forEach(k => console.log(`  ${tl.at[k].t0.toFixed(1).padStart(5)}  ${tl.at[k].say}`));
-    const isos = [...new Set(run.beats.map(b => b.iso))]; for (const iso of isos) await flagFile(iso);
+    const isos = [...new Set([...run.beats.map(b => b.iso), ...(run.flagDraw && run.flagDraw !== 'us' ? [run.iso] : [])])]; for (const iso of isos) await flagFile(iso);
     await page.evaluate(([t, i]) => window.setTimeline(t, i), [tl, isos]);
 
     if (arg('stills')) {
@@ -92,8 +92,10 @@ async function flagFile(iso) {   // public flag images, cached; only the two-let
     }
     process.stdout.write('\n'); ff.stdin.end(); await done;
     await new Promise((res, rej) => spawn('ffmpeg', ['-y', '-loglevel', 'error', '-i', silent, '-i', wav, '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-shortest', '-movflags', '+faststart', out], { stdio: 'inherit' }).on('exit', c => c === 0 ? res() : rej(new Error('mux failed'))));
-    const caption = tl.ending.reached
-      ? `${Script.cap1(run.name)} ×${CFG.GOAL} 😱 The whole planet is gone at ×${Math.round(plan.surfaceMult)}… and ×${CFG.GOAL} only lands ${tl.ending.pct}% of the way across ${tl.ending.planetName}! Which country next? 👇\n`
+    const caption = tl.ending.ocean
+      ? `${Script.cap1(run.name)} ×${CFG.GOAL} 😱 ×${CFG.GOAL} lands in the oceans… and the whole Earth is ${run.name} at ×${Math.round(plan.surfaceMult)}! Which country next? 👇\n`
+      : tl.ending.reached
+      ?`${Script.cap1(run.name)} ×${CFG.GOAL} 😱 The whole planet is gone at ×${Math.round(plan.surfaceMult)}… and ×${CFG.GOAL} only lands ${tl.ending.pct}% of the way across ${tl.ending.planetName}! Which country next? 👇\n`
       : `${run.name} ×${CFG.GOAL} 😱 The whole planet is gone at ×${Math.round(plan.surfaceMult)}… and it still has ${Math.round(CFG.GOAL - plan.surfaceMult)} to go! Which country next? 👇\n`;
     fs.writeFileSync(out.replace(/\.mp4$/, '.txt'), caption);
     console.log('wrote', path.relative(process.cwd(), out) || out);

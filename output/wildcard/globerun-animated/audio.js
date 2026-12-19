@@ -25,10 +25,10 @@ function make(tl, vo, run) {
   tl.caps.forEach(c => { if (c.type === 'milestone') whoosh(c.t - 0.25, 0.7, 300, 5000, V.whoosh); });
   whoosh(A.go.t0 - 0.05, 0.9, 200, 4000, V.whoosh * 1.2);
   const thud = (t0, gain) => put(t0, 0.5, tt => (Math.sin(TAU * (90 - 50 * Math.min(1, tt * 5)) * tt) * Math.exp(-tt * 8) + (rnd() * 2 - 1) * Math.exp(-tt * 40) * 0.5), gain);
-  thud(A.only.t0, V.stamp); if (tl.ending.reached) { whoosh(A.reached.t0 - 0.1, 0.8, 300, 5000, V.whoosh * 1.2); thud(A.reached.t0, V.stamp); thud(A.pct.t0, V.stamp); } else thud(A.pile.t0 + 1.0, V.stamp); thud(A.lastfact.t0, V.stamp * 0.8); thud(A.allland.t0, V.stamp * 0.7);
+  thud(A.only.t0, V.stamp); if (tl.ending.ocean) { whoosh(A.reached.t0 - 0.1, 0.8, 300, 5000, V.whoosh * 1.2); thud(A.reached.t0, V.stamp); thud(A.whole.t0, V.stamp); } else if (tl.ending.reached) { whoosh(A.reached.t0 - 0.1, 0.8, 300, 5000, V.whoosh * 1.2); thud(A.reached.t0, V.stamp); thud(A.pct.t0, V.stamp); } else thud(A.pile.t0 + 1.0, V.stamp); thud(A.lastfact.t0, V.stamp * 0.8); thud(A.allland.t0, V.stamp * 0.7);
   // riser into "leaves Earth"
-  { const t0 = A.still.t0, dur = A.leave.t0 - A.still.t0 + 0.3, f = lp(2500); put(t0, dur, tt => { const k = tt / dur, fr = 200 * Math.pow(12, k); return (Math.sin(TAU * fr * tt) * 0.4 + (rnd() * 2 - 1) * 0.35) * k * k; }, V.riser); }
-  CFG.planets.forEach((p, i) => put(A[p.key].t0, 0.35, tt => Math.sin(TAU * (300 + i * 90) * tt * (1 + tt * 6)) * Math.exp(-tt * 12), V.pop));
+  if (!tl.ending.ocean) { const t0 = A.still.t0, dur = A.leave.t0 - A.still.t0 + 0.3, f = lp(2500); put(t0, dur, tt => { const k = tt / dur, fr = 200 * Math.pow(12, k); return (Math.sin(TAU * fr * tt) * 0.4 + (rnd() * 2 - 1) * 0.35) * k * k; }, V.riser); }
+  if (!tl.ending.ocean) CFG.planets.forEach((p, i) => put(A[p.key].t0, 0.35, tt => Math.sin(TAU * (300 + i * 90) * tt * (1 + tt * 6)) * Math.exp(-tt * 12), V.pop));
   [0, 4, 7, 12].forEach((s, i) => put(A.cta.t0 + i * 0.09, 1.1, tt => Math.sin(TAU * 523.25 * Math.pow(2, s / 12) * tt) * Math.exp(-tt * 3.2), V.ding / 2));
   // normalise to -2 dB peak with a soft ceiling
   let pk = 0; for (let i = 0; i < N; i++) pk = Math.max(pk, Math.abs(L[i]), Math.abs(R[i]));
