@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://countrees.org/sitemap.xml
