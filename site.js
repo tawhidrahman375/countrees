@@ -60,7 +60,7 @@
     el.innerHTML =
       '<div class="consent-in"><div class="consent-text"><h2 id="consentTitle">Storage on this device</h2>' +
       '<p>Countrees saves your game progress in this browser. That is essential, so it always works. Optional analytics (PostHog) count which modes get played. They stay off unless you accept. ' +
-      pageLink({ label: 'Cookie policy', href: 'cookies.html' }) + '</p>' +
+      pageLink({ label: 'Cookie policy', href: '/cookies' }) + '</p>' +
       '<p class="consent-state" id="consentState" hidden></p></div>' +
       '<div class="consent-btns"><button type="button" class="sbtn" data-choice="rejected">Reject non-essential</button>' +
       '<button type="button" class="sbtn" data-choice="accepted">Accept</button>' +
