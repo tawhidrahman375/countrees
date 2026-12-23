@@ -53,12 +53,12 @@ var SITE_CONFIG = {
 
   // pages, in footer order
   links: [
-    { label: 'Privacy', href: 'privacy.html' },
-    { label: 'Terms', href: 'terms.html' },
-    { label: 'Refunds', href: 'refunds.html' },
-    { label: 'Cookies', href: 'cookies.html' },
-    { label: 'Contact', href: 'contact.html' },
-    { label: 'Manage billing', href: 'index.html?billing=1' }
+    { label: 'Privacy', href: '/privacy' },
+    { label: 'Terms', href: '/terms' },
+    { label: 'Refunds', href: '/refunds' },
+    { label: 'Cookies', href: '/cookies' },
+    { label: 'Contact', href: '/contact' },
+    { label: 'Manage billing', href: '/?billing=1' }
   ],
 
   // The subscription shown next to every buy button. Amounts are in minor units (cents). The price IDs live in the server environment.

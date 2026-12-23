@@ -3,6 +3,7 @@
 //
 //   node scripts/generator.js              auto: the ramp below picks how many pages to build
 //   node scripts/generator.js --count 5    build exactly 5
+//   node scripts/generator.js --rebuild    rewrite the pages already built, after a template change. CSV and sitemap are not touched.
 //   node scripts/generator.js --dry-run    show which rows would be built, write nothing
 //   node scripts/generator.js --no-git     write files but do not commit or push
 //   node scripts/generator.js --note "text"  add a note to the log line
@@ -129,7 +130,7 @@ ${ldJson(gameLd)}
 
   <section class="geo-cta">
     <p><b>Put ${esc(r.country)} to the test.</b> Modes that use it: ${esc(modes.join(', '))}.</p>
-    <a href="/" class="cta-button" data-cta>Play ${esc(r.country)} on Countrees: Free</a>
+    <a href="/?src=seo&amp;country=${esc(r.slug)}" class="cta-button" data-cta>Play ${esc(r.country)} on Countrees: Free</a>
   </section>
 
   <section>
@@ -209,6 +210,12 @@ function main() {
   const { head, rows } = readRows();
   const builtCount = rows.filter(r => r.built === 'true').length;
   const todo = rows.filter(r => r.built === 'false');
+
+  if (args.includes('--rebuild')) {
+    const live = rows.filter(r => r.built === 'true');
+    if (!dry) live.forEach(r => fs.writeFileSync(path.join(GEO, `${r.slug}.html`), page(r, live)));
+    return console.log(`${dry ? 'would rebuild' : 'rebuilt'} ${live.length} pages`);
+  }
 
   function getDailyCount() {
     if (builtCount < 70) return 3;

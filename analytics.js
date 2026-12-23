@@ -30,6 +30,16 @@
   var tiktok = null;
   try { if (new URLSearchParams(location.search).get('src') === 'tiktok') tiktok = { timestamp: new Date().toISOString(), referrer: document.referrer || null }; } catch (e) { /* no URL support */ }
 
+  // The play button on a /geo/ country page links to /?src=seo&country=<slug>. Held in memory and added to game_started (game.js), so nothing is stored before consent.
+  var referral = null;
+  try {
+    var qs = new URLSearchParams(location.search);
+    if (qs.get('src') === 'seo') {
+      referral = { referral_source: 'seo' };
+      if (/^[a-z0-9-]+$/.test(qs.get('country') || '')) referral.referral_country = qs.get('country');
+    }
+  } catch (e) { /* no URL support */ }
+
   // Auth callbacks and checkout returns put secrets in the URL (#access_token=..., ?code=..., ?cs=cs_...). PostHog adds the URL, referrer and
   // pathname to every event, so before_send redacts them in every string property before anything leaves the browser. If redaction ever
   // throws, the event is dropped: failing closed beats leaking a token.
@@ -102,6 +112,7 @@
   }
 
   var Analytics = {
+    referral: function () { return referral; },
     enabled: function () { return allowed() && !!gate; },
     track: function (event, props) {
       if (!allowed() || !gate) return;
