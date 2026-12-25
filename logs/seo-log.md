@@ -1,2 +1,3 @@
 # Format: date | built | total | tier | remaining | errors | skipped | sitemap | duration | commit | pages [| note]
 2026-12-24 | built: 3 | total: 23 | tier: 1 | remaining: 27 | errors: 0 | skipped: 0 | sitemap: 24 | duration: 0s | commit: none | pages: china, russia, italy | note: scheduled
+2026-12-25 | built: 3 | total: 26 | tier: 1 | remaining: 24 | errors: 0 | skipped: 0 | sitemap: 27 | duration: 0s | commit: none | pages: united-kingdom, south-africa, thailand | note: scheduled
