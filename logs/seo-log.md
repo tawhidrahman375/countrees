@@ -2,3 +2,4 @@
 2026-12-24 | built: 3 | total: 23 | tier: 1 | remaining: 27 | errors: 0 | skipped: 0 | sitemap: 24 | duration: 0s | commit: none | pages: china, russia, italy | note: scheduled
 2026-12-25 | built: 3 | total: 26 | tier: 1 | remaining: 24 | errors: 0 | skipped: 0 | sitemap: 27 | duration: 0s | commit: none | pages: united-kingdom, south-africa, thailand | note: scheduled
 2026-12-26 | built: 3 | total: 29 | tier: 1 | remaining: 21 | errors: 0 | skipped: 0 | sitemap: 30 | duration: 0s | commit: none | pages: vietnam, philippines, pakistan | note: scheduled
+2026-12-27 | built: 3 | total: 32 | tier: 1 | remaining: 18 | errors: 0 | skipped: 0 | sitemap: 33 | duration: 0s | commit: none | pages: iran, iraq, greece | note: scheduled
